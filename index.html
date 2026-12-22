@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Remix SaaS Admin Dashboard Template — macOS 液态玻璃数据与文档工作台</title>
+  <meta name="description" content="macOS 液态玻璃风格的数据、组类别与 Markdown/TXT 文档工作台，支持手动录入数据、外部 API 对接映射、拉取为文档与本地持久化。" />
+  <meta property="og:title" content="Remix SaaS Admin Dashboard Template" />
+  <meta property="og:description" content="Multi-tenant B2B SaaS admin dashboard template with tinted macOS glass styling, manual data entry, TXT/Markdown studio, external API docking, and localStorage persistence." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./css/tokens.css" />
+  <link rel="stylesheet" href="./css/app.css" />
+  <script>
+    (function () {
+      try {
+        var raw = localStorage.getItem('deskgrid.macos.v1');
+        var st = raw ? JSON.parse(raw) : null;
+        var theme = (st && st.settings && st.settings.theme) || 'light';
+        var dark = theme === 'dark' || (theme === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        if (dark) document.documentElement.classList.add('dark');
+        if (st && st.settings && st.settings.density === 'compact') {
+          document.documentElement.setAttribute('data-density', 'compact');
+        }
+        if (st && st.settings && st.settings.glassTint) {
+          document.documentElement.setAttribute('data-glass', st.settings.glassTint);
+        }
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+  <div id="mac-shell" class="mac-shell">
+    <div id="sidebar-scrim" class="sidebar-scrim"></div>
+    <aside id="sidebar-host" class="mac-sidebar-host" aria-label="工作台导航"></aside>
+
+    <div class="mac-main-col">
+      <header id="toolbar-host" class="mac-toolbar"></header>
+      <main id="main-host" class="mac-main" tabindex="-1"></main>
+    </div>
+  </div>
+
+  <div id="modal-root" class="modal-root" aria-hidden="true"></div>
+  <div id="toast-host" class="toast-host" aria-live="polite"></div>
+
+  <script src="./js/data_engine.js"></script>
+  <script src="./js/store.js"></script>
+  <script src="./js/ui.js"></script>
+  <script src="./js/views_overview.js"></script>
+  <script src="./js/views_records.js"></script>
+  <script src="./js/views_docs.js"></script>
+  <script src="./js/views_compare.js"></script>
+  <script src="./js/views_groups.js"></script>
+  <script src="./js/views_apis.js"></script>
+  <script src="./js/views_analytics.js"></script>
+  <script src="./js/views_settings.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>

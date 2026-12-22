@@ -1,0 +1,6 @@
+{
+  "name": "Remix SaaS Admin Dashboard Template",
+  "description": "Multi-tenant B2B SaaS admin dashboard template with tenant switcher, role permissions, staged feature flags, usage billing, webhooks, and audit logs.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

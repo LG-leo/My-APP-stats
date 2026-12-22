@@ -1,0 +1,47 @@
+appId: com.deskgrid.workspace
+productName: DeskGrid
+copyright: Copyright © 2026 DeskGrid
+
+directories:
+  output: release
+
+files:
+  - main.cjs
+  - app/**/*
+  - package.json
+
+asar: true
+
+mac:
+  category: public.app-category.productivity
+  target:
+    - target: dmg
+      arch:
+        - arm64
+        - x64
+    - target: zip
+      arch:
+        - arm64
+        - x64
+  dmg:
+    title: "${productName}"
+
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: "个人数据工作台"
+
+portable:
+  artifactName: "${productName}-Portable-${version}.exe"

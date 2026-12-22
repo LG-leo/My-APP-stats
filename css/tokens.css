@@ -1,0 +1,211 @@
+/* ==========================================================================
+   macOS Liquid Glass Design Tokens — Light & Dark Semantic Palette
+   Translucent tinted frosted glass over flowing colorful silk backdrop
+   ========================================================================== */
+
+:root {
+  color-scheme: light;
+
+  /* Flowing Colorful Backdrop (with CSS gradient fallback underneath) */
+  --wallpaper-color: #EAF1F8;
+  --wallpaper-image: url('../src/assets/images/macos_glass_light_1797925898520.jpg');
+  --wallpaper-fallback:
+    radial-gradient(at 15% 20%, rgba(125, 211, 252, 0.55) 0px, transparent 52%),
+    radial-gradient(at 82% 18%, rgba(196, 181, 253, 0.48) 0px, transparent 50%),
+    radial-gradient(at 52% 78%, rgba(153, 246, 228, 0.45) 0px, transparent 54%),
+    radial-gradient(at 88% 85%, rgba(253, 186, 116, 0.40) 0px, transparent 48%);
+
+  /* Glass Transparency Multipliers */
+  --glass-blur: 28px;
+  --glass-sat: 185%;
+  --bg-panel-alpha: 0.62;
+  --bg-sidebar-alpha: 0.52;
+  --bg-toolbar-alpha: 0.48;
+
+  /* Surfaces (Light — tinted cool pearl glass letting colors glow through) */
+  --bg-canvas: transparent;
+  --bg-panel: rgba(255, 255, 255, 0.60);
+  --bg-panel-subtle: rgba(248, 250, 255, 0.48);
+  --bg-panel-solid: rgba(255, 255, 255, 0.86);
+  --bg-sidebar: rgba(242, 246, 255, 0.50);
+  --bg-sidebar-solid: rgba(242, 246, 255, 0.94);
+  --bg-toolbar: rgba(246, 249, 255, 0.48);
+  --bg-hover: rgba(15, 23, 42, 0.055);
+  --bg-active: rgba(0, 122, 255, 0.16);
+  --bg-input: rgba(255, 255, 255, 0.72);
+  --bg-segment: rgba(15, 23, 42, 0.075);
+  --bg-segment-active: rgba(255, 255, 255, 0.88);
+  --bg-code: rgba(241, 245, 252, 0.72);
+  --bg-overlay: rgba(15, 23, 42, 0.24);
+
+  /* Glass Borders & Specular Highlights */
+  --border: rgba(255, 255, 255, 0.65);
+  --border-outer: rgba(15, 23, 42, 0.085);
+  --border-strong: rgba(15, 23, 42, 0.15);
+  --divider: rgba(15, 23, 42, 0.08);
+  --glass-specular: rgba(255, 255, 255, 0.82);
+
+  /* Ink / Typography (strong contrast on translucent light glass) */
+  --text-primary: #14181F;
+  --text-secondary: #434B59;
+  --text-tertiary: #667085;
+  --text-inverse: #FFFFFF;
+
+  /* System Accent (macOS Blue) */
+  --accent: #007AFF;
+  --accent-hover: #0062CC;
+  --accent-soft: rgba(0, 122, 255, 0.15);
+  --accent-ink: #0055B3;
+
+  /* Semantic Data State (paired with text label) */
+  --state-green: #15803D;
+  --state-green-bg: rgba(22, 163, 74, 0.14);
+  --state-amber: #B45309;
+  --state-amber-bg: rgba(217, 119, 6, 0.14);
+  --state-red: #B91C1C;
+  --state-red-bg: rgba(220, 38, 38, 0.14);
+  --state-slate: #475569;
+
+  /* macOS Traffic Lights */
+  --dot-red: #FF5F57;
+  --dot-yellow: #FEBC2E;
+  --dot-green: #28C840;
+
+  /* Group Indicator Palette */
+  --grp-blue: #007AFF;
+  --grp-teal: #0D9488;
+  --grp-indigo: #4F46E5;
+  --grp-amber: #D97706;
+  --grp-rose: #E11D48;
+  --grp-green: #16A34A;
+  --grp-slate: #64748B;
+
+  /* Elevation (soft glass depth + crisp inner specular rim) */
+  --shadow-glass: 0 8px 32px rgba(31, 45, 78, 0.08), inset 0 1px 0 var(--glass-specular);
+  --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06);
+  --shadow-md: 0 10px 30px rgba(15, 23, 42, 0.12), inset 0 1px 0 var(--glass-specular);
+  --shadow-lg: 0 24px 64px rgba(15, 23, 42, 0.22), inset 0 1px 0 var(--glass-specular);
+  --shadow-segment: 0 1px 3px rgba(15, 23, 42, 0.10);
+
+  /* Typography */
+  --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', SFMono-Regular, Menlo, monospace;
+
+  /* Layout Dimensions */
+  --sidebar-w: 248px;
+  --sidebar-collapsed-w: 64px;
+  --toolbar-h: 52px;
+  --inspector-w: 404px;
+  --row-h: 44px;
+  --content-pad: 22px;
+  --content-max: 1280px;
+
+  /* Radius Scale */
+  --r-sm: 7px;
+  --r-md: 10px;
+  --r-lg: 16px;
+  --r-xl: 18px;
+
+  /* Motion */
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-fast: 140ms;
+  --dur-med: 220ms;
+}
+
+/* Dark Mode — Smoked Sapphire-Slate Tinted Glass over Aurora Silk */
+html.dark {
+  color-scheme: dark;
+
+  --wallpaper-color: #0C101A;
+  --wallpaper-image: url('../src/assets/images/macos_glass_dark_1797925899407.jpg');
+  --wallpaper-fallback:
+    radial-gradient(at 18% 24%, rgba(37, 99, 235, 0.42) 0px, transparent 52%),
+    radial-gradient(at 80% 22%, rgba(124, 58, 237, 0.36) 0px, transparent 50%),
+    radial-gradient(at 48% 82%, rgba(13, 148, 136, 0.36) 0px, transparent 54%);
+
+  --bg-panel: rgba(24, 30, 46, 0.56);
+  --bg-panel-subtle: rgba(18, 24, 38, 0.46);
+  --bg-panel-solid: rgba(22, 27, 42, 0.88);
+  --bg-sidebar: rgba(16, 22, 36, 0.54);
+  --bg-sidebar-solid: rgba(16, 21, 34, 0.95);
+  --bg-toolbar: rgba(16, 22, 36, 0.50);
+  --bg-hover: rgba(255, 255, 255, 0.08);
+  --bg-active: rgba(64, 156, 255, 0.28);
+  --bg-input: rgba(12, 17, 28, 0.58);
+  --bg-segment: rgba(255, 255, 255, 0.09);
+  --bg-segment-active: rgba(255, 255, 255, 0.20);
+  --bg-code: rgba(10, 14, 24, 0.68);
+  --bg-overlay: rgba(4, 7, 14, 0.52);
+
+  --border: rgba(255, 255, 255, 0.16);
+  --border-outer: rgba(255, 255, 255, 0.11);
+  --border-strong: rgba(255, 255, 255, 0.22);
+  --divider: rgba(255, 255, 255, 0.09);
+  --glass-specular: rgba(255, 255, 255, 0.16);
+
+  --text-primary: #F4F6FA;
+  --text-secondary: #CBD2DF;
+  --text-tertiary: #96A1B5;
+  --text-inverse: #FFFFFF;
+
+  --accent: #0A84FF;
+  --accent-hover: #3599FF;
+  --accent-soft: rgba(10, 132, 255, 0.24);
+  --accent-ink: #7CC0FF;
+
+  --state-green: #4ADE80;
+  --state-green-bg: rgba(74, 222, 128, 0.16);
+  --state-amber: #FBBF24;
+  --state-amber-bg: rgba(251, 191, 36, 0.16);
+  --state-red: #F87171;
+  --state-red-bg: rgba(248, 113, 113, 0.16);
+  --state-slate: #94A3B8;
+
+  --shadow-glass: 0 12px 36px rgba(0, 0, 0, 0.34), inset 0 1px 0 var(--glass-specular);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.30);
+  --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.42), inset 0 1px 0 var(--glass-specular);
+  --shadow-lg: 0 26px 68px rgba(0, 0, 0, 0.58), inset 0 1px 0 var(--glass-specular);
+  --shadow-segment: 0 1px 3px rgba(0, 0, 0, 0.36);
+}
+
+/* Glass Tint Modes (user-tunable in Settings) */
+html[data-glass="clear"] {
+  --glass-blur: 20px;
+  --bg-panel: rgba(255, 255, 255, 0.44);
+  --bg-sidebar: rgba(242, 246, 255, 0.38);
+  --bg-toolbar: rgba(246, 249, 255, 0.36);
+  --bg-panel-subtle: rgba(250, 252, 255, 0.34);
+}
+html.dark[data-glass="clear"] {
+  --bg-panel: rgba(20, 26, 42, 0.40);
+  --bg-sidebar: rgba(14, 19, 32, 0.38);
+  --bg-toolbar: rgba(14, 19, 32, 0.36);
+  --bg-panel-subtle: rgba(18, 24, 38, 0.32);
+}
+
+html[data-glass="frosted"] {
+  --glass-blur: 40px;
+  --bg-panel: rgba(255, 255, 255, 0.78);
+  --bg-sidebar: rgba(244, 246, 252, 0.74);
+  --bg-toolbar: rgba(246, 248, 253, 0.72);
+  --bg-panel-subtle: rgba(248, 250, 255, 0.68);
+}
+html.dark[data-glass="frosted"] {
+  --bg-panel: rgba(24, 29, 44, 0.78);
+  --bg-sidebar: rgba(18, 22, 34, 0.74);
+  --bg-toolbar: rgba(18, 22, 34, 0.72);
+  --bg-panel-subtle: rgba(20, 25, 38, 0.68);
+}
+
+/* Compact Density Mode */
+html[data-density="compact"] {
+  --row-h: 36px;
+  --content-pad: 16px;
+}
+
+@media (max-width: 768px) {
+  :root {
+    --content-pad: 14px;
+    --toolbar-h: 52px;
+  }
+}

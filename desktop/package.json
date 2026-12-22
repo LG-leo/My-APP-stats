@@ -1,0 +1,19 @@
+{
+  "name": "deskgrid-desktop",
+  "productName": "DeskGrid",
+  "version": "1.0.0",
+  "description": "个人数据工作台 — macOS (.dmg) & Windows (.exe) 桌面客户端打包工程",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "sync:web": "node sync-web.mjs",
+    "start": "npm run sync:web && electron .",
+    "dist:mac": "npm run sync:web && electron-builder --mac dmg zip --config electron-builder.yml",
+    "dist:win": "npm run sync:web && electron-builder --win nsis portable --config electron-builder.yml",
+    "dist:dir": "npm run sync:web && electron-builder --dir --config electron-builder.yml"
+  },
+  "devDependencies": {
+    "electron": "^35.1.5",
+    "electron-builder": "^26.0.12"
+  }
+}
