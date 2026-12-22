@@ -1,10 +1,20 @@
 name: Build Desktop Installers (DMG & EXE)
 
 on:
-  workflow_dispatch:
   push:
+    branches:
+      - main
+      - master
+    paths-ignore:
+      - 'README.md'
+      - 'desktop/README.md'
     tags:
       - 'v*'
+  workflow_dispatch:
+
+concurrency:
+  group: desktop-release-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build-macos:
@@ -69,3 +79,85 @@ jobs:
           name: DeskGrid-Windows
           path: |
             desktop/release/*.exe
+
+  publish-release:
+    needs: [build-macos, build-windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download macOS installers
+        uses: actions/download-artifact@v4
+        with:
+          name: DeskGrid-macOS
+          path: release-assets
+
+      - name: Download Windows installers
+        uses: actions/download-artifact@v4
+        with:
+          name: DeskGrid-Windows
+          path: release-assets
+
+      - name: Publish latest GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: DeskGrid 桌面安装包（最新构建）
+          make_latest: 'true'
+          files: release-assets/*
+
+      - name: Update README.md with direct download links
+        env:
+          REPO: ${{ github.repository }}
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const files = fs.readdirSync("release-assets").sort();
+            const repo = process.env.REPO;
+            const releasePage = `https://github.com/${repo}/releases/tag/latest`;
+            const base = `https://github.com/${repo}/releases/download/latest`;
+
+            const macFiles = files.filter((f) => /\.(dmg|zip)$/i.test(f));
+            const winFiles = files.filter((f) => /\.exe$/i.test(f));
+
+            const lines = [];
+            lines.push(`最新版本已自动打包完成（[查看 Release 页面](${releasePage})）：`);
+            lines.push("");
+            lines.push("| 平台 | 安装包 | 直接下载 |");
+            lines.push("| --- | --- | --- |");
+            for (const f of macFiles) {
+              const label = f.toLowerCase().endsWith(".dmg") ? "macOS (.dmg)" : "macOS (.zip)";
+              lines.push(`| ${label} | \`${f}\` | [点击下载](${base}/${encodeURIComponent(f)}) |`);
+            }
+            for (const f of winFiles) {
+              const label = /portable/i.test(f) ? "Windows 便携版 (.exe)" : "Windows 安装版 (.exe)";
+              lines.push(`| ${label} | \`${f}\` | [点击下载](${base}/${encodeURIComponent(f)}) |`);
+            }
+            lines.push("");
+            lines.push("- **在线直接打开（免安装）**：[打开共享链接](https://ais-pre-avvz7sxkruqxtwjn7et2wd-516446706518.europe-west2.run.app)");
+
+            const block = `<!-- DOWNLOAD_LINKS_START -->\n${lines.join("\n")}\n<!-- DOWNLOAD_LINKS_END -->`;
+            const readme = fs.readFileSync("README.md", "utf8");
+            const re = /<!-- DOWNLOAD_LINKS_START -->[\s\S]*?<!-- DOWNLOAD_LINKS_END -->/;
+            if (!re.test(readme)) {
+              console.log("Markers not found in README.md, skipping update.");
+              process.exit(0);
+            }
+            const next = readme.replace(re, block);
+            fs.writeFileSync("README.md", next, "utf8");
+          '
+
+      - name: Commit updated README.md
+        run: |
+          if git diff --quiet README.md; then
+            echo "README.md unchanged."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add README.md
+          git commit -m "docs: update desktop installer download links [skip ci]"
+          git push

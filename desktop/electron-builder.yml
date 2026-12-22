@@ -14,6 +14,7 @@ asar: true
 
 mac:
   category: public.app-category.productivity
+  artifactName: "${productName}-${version}-${arch}.${ext}"
   target:
     - target: dmg
       arch:
@@ -36,6 +37,7 @@ win:
         - x64
 
 nsis:
+  artifactName: "${productName}-Setup-${version}-${arch}.exe"
   oneClick: false
   perMachine: false
   allowToChangeInstallationDirectory: true
@@ -44,4 +46,4 @@ nsis:
   shortcutName: "个人数据工作台"
 
 portable:
-  artifactName: "${productName}-Portable-${version}.exe"
+  artifactName: "${productName}-Portable-${version}-${arch}.exe"
