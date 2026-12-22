@@ -7,10 +7,11 @@
 ## 下载桌面版（macOS `.dmg` & Windows `.exe`）
 
 <!-- DOWNLOAD_LINKS_START -->
-> 同步到 GitHub 后，自动打包任务会立即在云端编译 **macOS `.dmg`** 与 **Windows `.exe`**，完成后这里会自动替换为可直接点击下载的直链。
+> 同步到 GitHub 后，自动打包任务会在云端编译 **macOS `.dmg`** 与 **Windows `.exe`**，完成后这里会自动替换为每个安装包的直链。
 >
+> - **桌面安装包发布页（构建完成后即可下载）**：[LG-leo/My-APP-stats Releases](https://github.com/LG-leo/My-APP-stats/releases/latest)
+> - **查看打包进度**：[GitHub Actions](https://github.com/LG-leo/My-APP-stats/actions)
 > - **在线直接打开（免安装）**：[打开共享链接](https://ais-pre-avvz7sxkruqxtwjn7et2wd-516446706518.europe-west2.run.app)
-> - **预览地址**：[打开开发预览](https://ais-dev-avvz7sxkruqxtwjn7et2wd-516446706518.europe-west2.run.app)
 <!-- DOWNLOAD_LINKS_END -->
 
 > **提示**：未签名的个人打包 `.dmg` 首次在 macOS 上打开时若提示无法验证，按住 `Control` 点击应用图标 → 选择 **「打开」** 即可。
