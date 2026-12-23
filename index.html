@@ -7,6 +7,8 @@
   <meta name="description" content="macOS 液态玻璃风格的数据、组类别与 Markdown/TXT 文档工作台，支持手动录入数据、外部 API 对接映射、拉取为文档与本地持久化。" />
   <meta property="og:title" content="Remix SaaS Admin Dashboard Template" />
   <meta property="og:description" content="Multi-tenant B2B SaaS admin dashboard template with tinted macOS glass styling, manual data entry, TXT/Markdown studio, external API docking, and localStorage persistence." />
+  <link rel="icon" type="image/png" href="./src/assets/images/favicon.png" />
+  <link rel="apple-touch-icon" href="./src/assets/images/favicon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -25,6 +27,9 @@
         }
         if (st && st.settings && st.settings.glassTint) {
           document.documentElement.setAttribute('data-glass', st.settings.glassTint);
+        }
+        if (st && st.settings && st.settings.wallpaper) {
+          document.documentElement.setAttribute('data-wallpaper', st.settings.wallpaper);
         }
       } catch (e) {}
     })();

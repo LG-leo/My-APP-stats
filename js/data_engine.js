@@ -932,6 +932,237 @@
     return [head, sep].concat(body).join('\n');
   }
 
+  /**
+   * 解析 CSV / TSV（Excel、Numbers、飞书剪贴板）文本为表头与数据行。
+   * 自动移除 UTF-8 BOM、识别分隔符（Tab / 分号 / 逗号），并正确处理双引号转义。
+   */
+  function parseDelimitedTable(text, forcedDelimiter) {
+    var src = String(text || '').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+    if (!src.trim()) return { delimiter: ',', headers: [], rows: [] };
+
+    var delim = forcedDelimiter;
+    if (!delim) {
+      var firstNonEmpty = src.split('\n').find(function (l) { return l.trim() !== ''; }) || '';
+      var tabCount = (firstNonEmpty.match(/\t/g) || []).length;
+      var commaCount = (firstNonEmpty.match(/,/g) || []).length;
+      var semiCount = (firstNonEmpty.match(/;/g) || []).length;
+      if (tabCount > 0 && tabCount >= commaCount) delim = '\t';
+      else if (semiCount > commaCount) delim = ';';
+      else delim = ',';
+    }
+
+    var rows = [];
+    var row = [];
+    var cell = '';
+    var inQuotes = false;
+
+    for (var i = 0; i < src.length; i++) {
+      var ch = src[i];
+      if (inQuotes) {
+        if (ch === '"') {
+          if (src[i + 1] === '"') {
+            cell += '"';
+            i++;
+          } else {
+            inQuotes = false;
+          }
+        } else {
+          cell += ch;
+        }
+      } else {
+        if (ch === '"' && cell === '') {
+          inQuotes = true;
+        } else if (ch === delim) {
+          row.push(cell.trim());
+          cell = '';
+        } else if (ch === '\n') {
+          row.push(cell.trim());
+          if (row.some(function (c) { return c !== ''; })) rows.push(row);
+          row = [];
+          cell = '';
+        } else {
+          cell += ch;
+        }
+      }
+    }
+    row.push(cell.trim());
+    if (row.some(function (c) { return c !== ''; })) rows.push(row);
+
+    if (!rows.length) return { delimiter: delim, headers: [], rows: [] };
+    return {
+      delimiter: delim,
+      headers: rows[0],
+      rows: rows.slice(1)
+    };
+  }
+
+  /**
+   * 将解析后的 CSV / TSV 表格按中英文表头关键词转换为标准化数据记录数组。
+   */
+  function delimitedTableToRecords(text, defaultGroupId, defaultUnit) {
+    var tbl = parseDelimitedTable(text);
+    if (!tbl.headers.length || !tbl.rows.length) return [];
+    var headers = tbl.headers.map(function (h) { return String(h || '').trim().toLowerCase(); });
+    var findCol = function (patterns) {
+      for (var i = 0; i < headers.length; i++) {
+        for (var p = 0; p < patterns.length; p++) {
+          if (headers[i].indexOf(patterns[p]) !== -1) return i;
+        }
+      }
+      return -1;
+    };
+
+    var titleIdx = findCol(['标题', '名称', '项目', 'title', 'name', 'item']);
+    var valIdx = findCol(['数值', '金额', '价格', '数量', '分数', '费用', 'value', 'price', 'amount', 'score', 'count', 'num']);
+    var unitIdx = findCol(['单位', 'unit', '货币', 'currency']);
+    var statusIdx = findCol(['状态', 'status', 'state']);
+    var dateIdx = findCol(['日期', '时间', 'date', 'time']);
+    var noteIdx = findCol(['备注', '说明', '描述', 'note', 'desc', 'remark']);
+
+    if (titleIdx === -1) titleIdx = 0;
+    if (valIdx === -1 && headers.length >= 2) valIdx = 1;
+
+    var today = new Date().toISOString().slice(0, 10);
+    return tbl.rows.map(function (cells) {
+      var title = String(cells[titleIdx] || '').trim();
+      if (!title) return null;
+      var rawVal = valIdx !== -1 ? String(cells[valIdx] || '').trim() : '';
+      var unit = unitIdx !== -1 ? String(cells[unitIdx] || '').trim() : (defaultUnit || '');
+      var numMatch = rawVal.match(/^([¥$€]?\s*-?\d+(?:,\d{3})*(?:\.\d+)?)\s*([^\s\d]*)$/);
+      var num = 0;
+      if (numMatch) {
+        var nStr = numMatch[1].replace(/,/g, '').trim();
+        if (/^[¥$€]/.test(nStr)) {
+          if (!unit) unit = nStr.charAt(0);
+          nStr = nStr.slice(1).trim();
+        }
+        num = toNumber(nStr);
+        if (!unit && numMatch[2]) unit = numMatch[2];
+      } else {
+        num = toNumber(rawVal);
+      }
+      var rawDate = dateIdx !== -1 ? String(cells[dateIdx] || '').trim() : '';
+      var dateNorm = rawDate.replace(/\//g, '-').slice(0, 10);
+      var date = /^\d{4}-\d{2}-\d{2}$/.test(dateNorm) ? dateNorm : today;
+      var rawNote = noteIdx !== -1 ? String(cells[noteIdx] || '').trim() : '';
+      return {
+        id: makeId('rec'),
+        groupId: defaultGroupId || '',
+        title: title.slice(0, 140),
+        value: num,
+        unit: unit.slice(0, 24),
+        status: statusIdx !== -1 ? sanitizeStatus(cells[statusIdx]) : 'active',
+        date: date,
+        note: (rawNote || '来自 CSV/Excel 导入').slice(0, 600),
+        source: 'manual',
+        connectorId: null,
+        connectorName: '',
+        externalId: null,
+        custom: {},
+        updatedAt: new Date().toISOString()
+      };
+    }).filter(Boolean);
+  }
+
+  /**
+   * 将 CSV / TSV（如从 Excel 直接复制的行列矩阵）转换为对比图表使用的 Markdown 矩阵。
+   */
+  function delimitedTableToMatrix(text) {
+    var tbl = parseDelimitedTable(text);
+    if (!tbl.headers || tbl.headers.length < 2 || !tbl.rows.length) return null;
+    var corner = String(tbl.headers[0] || '时间').trim() || '时间';
+    var products = tbl.headers.slice(1).map(function (h, idx) {
+      return String(h || '').trim() || ('P' + (idx + 1));
+    });
+    var metrics = tbl.rows.map(function (cells, rIdx) {
+      var name = String(cells[0] || ('T' + (rIdx + 1))).trim();
+      var values = products.map(function (_, cIdx) {
+        var raw = String(cells[cIdx + 1] === undefined ? '' : cells[cIdx + 1]).trim();
+        if (!raw || raw === '-' || raw === '—') return { raw: raw, value: null };
+        var num = Number(raw.replace(/[,\s¥$€%]/g, ''));
+        return { raw: raw, value: Number.isFinite(num) ? num : null };
+      });
+      return { name: name, values: values };
+    });
+    return {
+      cornerLabel: corner,
+      products: products,
+      metrics: metrics,
+      markdown: serializeComparisonMatrix({ cornerLabel: corner, products: products, metrics: metrics })
+    };
+  }
+
+  /**
+   * 智能合并两份 DeskGrid 状态快照（按 ID 去重、按 updatedAt 最新时间戳胜出）。
+   * 用于网页版 ↔ Mac 桌面版通过同步文件互通时保留双方最新修改。
+   */
+  function mergeWorkspaceStates(localState, remoteState, maxComparisons) {
+    var maxCmp = maxComparisons || 10;
+    function mergeCollection(localArr, remoteArr, keyFn) {
+      var map = {};
+      var order = [];
+      (Array.isArray(localArr) ? localArr : []).forEach(function (item) {
+        if (!item) return;
+        var k = keyFn(item);
+        if (!k) return;
+        map[k] = item;
+        order.push(k);
+      });
+      var added = 0;
+      var updated = 0;
+      (Array.isArray(remoteArr) ? remoteArr : []).forEach(function (item) {
+        if (!item) return;
+        var k = keyFn(item);
+        if (!k) return;
+        var existing = map[k];
+        if (!existing) {
+          map[k] = item;
+          order.unshift(k);
+          added++;
+        } else {
+          var lTime = String(existing.updatedAt || existing.lastSyncAt || '');
+          var rTime = String(item.updatedAt || item.lastSyncAt || '');
+          if (rTime && (!lTime || rTime > lTime)) {
+            map[k] = item;
+            updated++;
+          }
+        }
+      });
+      return {
+        items: order.map(function (k) { return map[k]; }),
+        added: added,
+        updated: updated
+      };
+    }
+
+    var idKey = function (x) { return x && x.id; };
+    var groupsM = mergeCollection(localState.groups, remoteState.groups, idKey);
+    var recordsM = mergeCollection(localState.records, remoteState.records, idKey);
+    var connsM = mergeCollection(localState.connectors, remoteState.connectors, idKey);
+    var docsM = mergeCollection(localState.documents, remoteState.documents, idKey);
+    var cmpsM = mergeCollection(localState.comparisons, remoteState.comparisons, idKey);
+    var logsM = mergeCollection(localState.syncLogs, remoteState.syncLogs, idKey);
+
+    return {
+      merged: {
+        version: 1,
+        settings: localState.settings,
+        groups: groupsM.items,
+        records: recordsM.items,
+        connectors: connsM.items,
+        syncLogs: logsM.items.slice(0, 40),
+        documents: docsM.items,
+        comparisons: cmpsM.items.slice(0, maxCmp)
+      },
+      stats: {
+        added: groupsM.added + recordsM.added + connsM.added + docsM.added + cmpsM.added,
+        updated: groupsM.updated + recordsM.updated + connsM.updated + docsM.updated + cmpsM.updated,
+        recordsAdded: recordsM.added,
+        recordsUpdated: recordsM.updated
+      }
+    };
+  }
+
   return {
     VALID_COLORS: VALID_COLORS,
     VALID_STATUSES: VALID_STATUSES,
@@ -959,6 +1190,10 @@
     markdownTableToRecords: markdownTableToRecords,
     parseComparisonMatrix: parseComparisonMatrix,
     serializeComparisonMatrix: serializeComparisonMatrix,
+    parseDelimitedTable: parseDelimitedTable,
+    delimitedTableToRecords: delimitedTableToRecords,
+    delimitedTableToMatrix: delimitedTableToMatrix,
+    mergeWorkspaceStates: mergeWorkspaceStates,
     formatPayloadAsMarkdown: formatPayloadAsMarkdown
   };
 });

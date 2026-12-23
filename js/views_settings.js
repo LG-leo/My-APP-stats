@@ -7,6 +7,7 @@
 (function (global) {
   'use strict';
 
+  /** 渲染偏好设置视图（外观壁纸、存储健康监控、IndexedDB 安全备份、跨端文件同步与 Mac 安装指引） */
   function renderSettings(container) {
     var Store = global.DeskStore;
     var UI = global.DeskUI;
@@ -64,6 +65,24 @@
                 '<button type="button" class="segmented__btn' + (st.settings.glassTint === 'frosted' ? ' is-active' : '') + '" data-set-glass="frosted">磨砂</button>' +
               '</div>' +
             '</div>' +
+
+            '<div class="stack-xs" style="padding-top:12px;border-top:1px solid var(--divider);">' +
+              '<span class="field__label">玻璃壁纸色调</span>' +
+              '<div class="wallpaper-grid" role="group" aria-label="壁纸色调">' +
+                '<button type="button" class="wallpaper-card' + ((!st.settings.wallpaper || st.settings.wallpaper === 'aurora') ? ' is-active' : '') + '" data-set-wallpaper="aurora">' +
+                  '<span class="wallpaper-swatch wallpaper-swatch--aurora" aria-hidden="true"></span>' +
+                  '<span class="wallpaper-card__label">冰川极光</span>' +
+                '</button>' +
+                '<button type="button" class="wallpaper-card' + (st.settings.wallpaper === 'sunset' ? ' is-active' : '') + '" data-set-wallpaper="sunset">' +
+                  '<span class="wallpaper-swatch wallpaper-swatch--sunset" aria-hidden="true"></span>' +
+                  '<span class="wallpaper-card__label">晚霞粉橘</span>' +
+                '</button>' +
+                '<button type="button" class="wallpaper-card' + (st.settings.wallpaper === 'mint' ? ' is-active' : '') + '" data-set-wallpaper="mint">' +
+                  '<span class="wallpaper-swatch wallpaper-swatch--mint" aria-hidden="true"></span>' +
+                  '<span class="wallpaper-card__label">薄荷海玻璃</span>' +
+                '</button>' +
+              '</div>' +
+            '</div>' +
           '</div>' +
         '</section>' +
 
@@ -85,14 +104,57 @@
 
       '<section class="panel">' +
         '<div class="panel__head">' +
-          '<div><h2 class="panel__title">本地数据备份与迁移</h2><p class="panel__desc">所有组类别、手动数据、API 接口映射均自动保存在浏览器 localStorage 中</p></div>' +
+          '<div><h2 class="panel__title">存储健康与安全备份（防丢保护）</h2><p class="panel__desc">实时监控 5MB 本地空间余量，并自动异步镜像至浏览器大容量 IndexedDB 安全区</p></div>' +
+          '<span id="st-storage-pct" class="state-text"></span>' +
+        '</div>' +
+        '<div class="panel__body stack-md">' +
+          '<div class="storage-meter-wrap">' +
+            '<div class="storage-meter">' +
+              '<div id="st-meter-fill" class="storage-meter__fill" style="width:0%"></div>' +
+            '</div>' +
+            '<div class="row-between" style="font-size:12px;color:var(--text-secondary);">' +
+              '<span id="st-storage-detail" class="tabular">正在计算存储占用…</span>' +
+              '<span id="st-idb-status" class="tabular">IndexedDB 镜像：待检测</span>' +
+            '</div>' +
+          '</div>' +
+          '<div class="row-wrap">' +
+            '<button type="button" class="btn btn--sm" id="st-idb-save">' + UI.icon('sync', 13) + '<span>立即备份到安全区</span></button>' +
+            '<button type="button" class="btn btn--sm" id="st-idb-restore">从安全区镜像恢复</button>' +
+            '<button type="button" class="btn btn--sm" id="st-export-backup">' + UI.icon('download', 13) + '<span>导出完整备份 (JSON)</span></button>' +
+            '<label class="btn btn--sm" style="cursor:pointer;">' + UI.icon('upload', 13) + '<span>覆盖恢复</span><input id="st-import-file" type="file" accept="application/json,.json" hidden /></label>' +
+            '<button type="button" class="btn btn--sm btn--danger" id="st-reset-demo">恢复初始示例数据</button>' +
+          '</div>' +
+        '</div>' +
+      '</section>' +
+
+      '<section class="panel">' +
+        '<div class="panel__head">' +
+          '<div><h2 class="panel__title">网页版 ↔ Mac 桌面版互通（隐私优先）</h2><p class="panel__desc">无需注册云账号，可绑定同一个 iCloud Drive / OneDrive 文件夹中的 JSON 文件自动双向合并，或手动导出并智能合并</p></div>' +
+          '<span id="st-sync-badge" class="cell-meta">未绑定</span>' +
         '</div>' +
         '<div class="panel__body stack-md">' +
           '<div class="row-wrap">' +
-            '<button type="button" class="btn" id="st-export-backup">' + UI.icon('download', 14) + '<span>导出完整备份 (JSON)</span></button>' +
-            '<label class="btn" style="cursor:pointer;">' + UI.icon('upload', 14) + '<span>导入备份恢复</span><input id="st-import-file" type="file" accept="application/json,.json" hidden /></label>' +
-            '<button type="button" class="btn btn--danger" id="st-reset-demo">恢复初始示例数据</button>' +
+            '<button type="button" class="btn btn--sm btn--primary" id="st-bind-sync">创建并绑定同步文件</button>' +
+            '<button type="button" class="btn btn--sm" id="st-pick-sync">连接已有同步文件</button>' +
+            '<button type="button" class="btn btn--sm" id="st-pull-sync" hidden>从同步文件合并拉取</button>' +
+            '<button type="button" class="btn btn--sm" id="st-push-sync" hidden>立即推送写入</button>' +
+            '<button type="button" class="btn btn--sm btn--ghost" id="st-unbind-sync" hidden>解除绑定</button>' +
+            '<label class="btn btn--sm" style="cursor:pointer;">' + UI.icon('upload', 13) + '<span>智能合并导入 JSON</span><input id="st-merge-file" type="file" accept="application/json,.json" hidden /></label>' +
           '</div>' +
+          '<p class="field__hint">「智能合并」会按每条记录的最后更新时间自动保留最新内容，不会把另一端新添加的数据覆盖掉（合并前同样会自动留存 2 分钟撤回快照）。</p>' +
+        '</div>' +
+      '</section>' +
+
+      '<section class="panel">' +
+        '<div class="panel__head">' +
+          '<div><h2 class="panel__title">Mac 桌面版安装提示</h2><p class="panel__desc">个人免费打包的应用没有付费苹果签名，首次打开若提示“无法验证开发者”可按下面步骤一键放行</p></div>' +
+        '</div>' +
+        '<div class="panel__body stack-sm">' +
+          '<ol class="install-steps">' +
+            '<li>将下载的 <code>DeskGrid.app</code> 拖入「应用程序（Applications）」文件夹。</li>' +
+            '<li>首次打开时，按住 <strong>Control</strong> 键点击应用图标 → 选择<strong>「打开」</strong> → 再点一次<strong>「打开」</strong>。</li>' +
+            '<li>若仍被拦截，可在终端运行：<code>xattr -cr /Applications/DeskGrid.app</code></li>' +
+          '</ol>' +
         '</div>' +
       '</section>' +
 
@@ -103,6 +165,53 @@
         '</div>' +
         '<div class="panel__body"><pre class="code-box">' + UI.esc(sampleSchema) + '</pre></div>' +
       '</section>';
+
+    /** 将字节数格式化为易读的 KB / MB 文本 */
+    function formatKb(bytes) {
+      if (bytes >= 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+      return Math.max(1, Math.round(bytes / 1024)) + ' KB';
+    }
+
+    /** 刷新存储健康进度条、IndexedDB 镜像时间及同步文件绑定状态 */
+    function paintStorageStats() {
+      var stats = Store.getStorageStats ? Store.getStorageStats() : null;
+      if (!stats) return;
+      var fill = container.querySelector('#st-meter-fill');
+      var pctEl = container.querySelector('#st-storage-pct');
+      var detEl = container.querySelector('#st-storage-detail');
+      var idbEl = container.querySelector('#st-idb-status');
+      var syncBadge = container.querySelector('#st-sync-badge');
+      var pullBtn = container.querySelector('#st-pull-sync');
+      var pushBtn = container.querySelector('#st-push-sync');
+      var unbindBtn = container.querySelector('#st-unbind-sync');
+
+      if (fill) {
+        fill.style.width = Math.max(2, stats.percent) + '%';
+        fill.classList.toggle('is-warn', stats.level === 'warn');
+        fill.classList.toggle('is-critical', stats.level === 'critical');
+      }
+      if (pctEl) {
+        pctEl.textContent = stats.level === 'critical' ? ('空间紧张 ' + stats.percent + '%') : (stats.level === 'warn' ? ('已用 ' + stats.percent + '%') : ('健康 · ' + stats.percent + '%'));
+        pctEl.className = 'state-text ' + (stats.level === 'critical' ? 'state-text--red' : (stats.level === 'warn' ? 'state-text--amber' : 'state-text--green'));
+      }
+      if (detEl) {
+        detEl.textContent = '数据 ' + formatKb(stats.dataBytes) + ' · 撤回快照 ' + formatKb(stats.undoBytes) + ' / 共 5.00 MB';
+      }
+      if (idbEl) {
+        idbEl.textContent = stats.idbLastSavedAt
+          ? ('安全区镜像已同步 · ' + UI.formatTimeShort(stats.idbLastSavedAt))
+          : '安全区镜像：等待自动备份';
+      }
+      if (syncBadge) {
+        syncBadge.textContent = stats.hasSyncHandle ? ('已绑定：' + stats.syncFileName) : '未绑定';
+        syncBadge.className = stats.hasSyncHandle ? 'state-text state-text--green' : 'cell-meta';
+      }
+      if (pullBtn) pullBtn.hidden = !stats.hasSyncHandle;
+      if (pushBtn) pushBtn.hidden = !stats.hasSyncHandle;
+      if (unbindBtn) unbindBtn.hidden = !stats.hasSyncHandle;
+    }
+
+    paintStorageStats();
 
     container.querySelectorAll('[data-set-theme]').forEach(function (btn) {
       btn.addEventListener('click', function () {
@@ -125,6 +234,13 @@
       });
     });
 
+    container.querySelectorAll('[data-set-wallpaper]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        Store.updateSettings({ wallpaper: btn.getAttribute('data-set-wallpaper') });
+        global.DeskApp.rerender();
+      });
+    });
+
     container.querySelector('#ws-settings-form').addEventListener('submit', function (e) {
       e.preventDefault();
       Store.updateSettings({
@@ -133,6 +249,33 @@
       });
       UI.toast('已保存工作台设置', 'success');
       global.DeskApp.rerender();
+    });
+
+    container.querySelector('#st-idb-save').addEventListener('click', async function () {
+      var res = await Store.mirrorToIndexedDB();
+      if (res.ok) {
+        UI.toast('已完整备份至 IndexedDB 安全区', 'success');
+        paintStorageStats();
+      } else {
+        UI.toast(res.error || '备份失败', 'error');
+      }
+    });
+
+    container.querySelector('#st-idb-restore').addEventListener('click', function () {
+      UI.openConfirm({
+        title: '从安全区镜像恢复',
+        message: '将用 IndexedDB 中的完整镜像恢复当前数据，操作前会自动保留 2 分钟撤回快照。',
+        confirmLabel: '确认恢复',
+        onConfirm: async function () {
+          var res = await Store.restoreFromIndexedDB();
+          if (res.ok) {
+            UI.toast('已从安全区镜像恢复成功', 'success');
+            global.DeskApp.rerender();
+          } else {
+            UI.toast(res.error || '恢复失败', 'error');
+          }
+        }
+      });
     });
 
     container.querySelector('#st-export-backup').addEventListener('click', function () {
@@ -149,11 +292,71 @@
         if (!res.ok) {
           UI.toast(res.error, 'error');
         } else {
-          UI.toast('备份已成功恢复', 'success');
+          UI.toast('备份已成功覆盖恢复', 'success');
           global.DeskApp.rerender();
         }
       };
       reader.readAsText(file);
+    });
+
+    container.querySelector('#st-merge-file').addEventListener('change', function (e) {
+      var file = e.target.files && e.target.files[0];
+      if (!file) return;
+      var reader = new FileReader();
+      reader.onload = function () {
+        var res = Store.mergeBackupJson(String(reader.result || ''));
+        if (!res.ok) {
+          UI.toast(res.error, 'error');
+        } else {
+          UI.toast('智能合并完成：新增 ' + res.stats.added + ' 项 · 更新 ' + res.stats.updated + ' 项', 'success');
+          global.DeskApp.rerender();
+        }
+      };
+      reader.readAsText(file);
+    });
+
+    container.querySelector('#st-bind-sync').addEventListener('click', async function () {
+      var res = await Store.bindSyncFile();
+      if (res.cancelled) return;
+      if (res.ok) {
+        UI.toast('已绑定同步文件「' + res.name + '」，后续修改将自动写入', 'success');
+        paintStorageStats();
+      } else {
+        UI.toast(res.error, 'error');
+      }
+    });
+
+    container.querySelector('#st-pick-sync').addEventListener('click', async function () {
+      var res = await Store.pickAndBindExistingSyncFile();
+      if (res.cancelled) return;
+      if (res.ok) {
+        UI.toast('已连接并合并：新增 ' + res.stats.added + ' · 更新 ' + res.stats.updated, 'success');
+        global.DeskApp.rerender();
+      } else {
+        UI.toast(res.error, 'error');
+      }
+    });
+
+    container.querySelector('#st-pull-sync').addEventListener('click', async function () {
+      var res = await Store.pullFromSyncFile();
+      if (res.ok) {
+        UI.toast('已拉取并合并：新增 ' + res.stats.added + ' · 更新 ' + res.stats.updated, 'success');
+        global.DeskApp.rerender();
+      } else {
+        UI.toast(res.error, 'error');
+      }
+    });
+
+    container.querySelector('#st-push-sync').addEventListener('click', async function () {
+      var res = await Store.pushToSyncFile();
+      if (res.ok) UI.toast('已推送最新数据至「' + res.name + '」', 'success');
+      else UI.toast(res.error, 'error');
+    });
+
+    container.querySelector('#st-unbind-sync').addEventListener('click', async function () {
+      await Store.unbindSyncFile();
+      UI.toast('已解除同步文件绑定', 'success');
+      paintStorageStats();
     });
 
     container.querySelector('#st-reset-demo').addEventListener('click', function () {

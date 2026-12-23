@@ -7,13 +7,18 @@
 (function (global) {
   'use strict';
 
+  /* 全部数据与单组详情共享的筛选及分页状态 */
   var viewState = {
     search: '',
     source: 'all', // all | manual | api
     groupFilter: 'all',
-    sort: 'date_desc'
+    sort: 'date_desc',
+    page: 1,
+    pageSize: 50
   };
+  var recSearchTimer = null;
 
+  /** 渲染全部数据或指定组类别工作台（支持防抖搜索、分页与快速录入） */
   function renderRecordsView(container, lockedGroupId) {
     var Store = global.DeskStore;
     var UI = global.DeskUI;
@@ -70,7 +75,14 @@
       return '<option value="' + UI.esc(g.id) + '"' + (g.id === viewState.groupFilter ? ' selected' : '') + '>' + UI.esc(g.name) + '</option>';
     }).join('');
 
-    var rowsHtml = filtered.map(function (r) {
+    var effPageSize = viewState.pageSize > 0 ? viewState.pageSize : Math.max(1, filtered.length);
+    var totalPages = Math.max(1, Math.ceil(filtered.length / effPageSize));
+    if (viewState.page > totalPages) viewState.page = totalPages;
+    if (viewState.page < 1) viewState.page = 1;
+    var startIdx = (viewState.page - 1) * effPageSize;
+    var pageItems = viewState.pageSize > 0 ? filtered.slice(startIdx, startIdx + effPageSize) : filtered;
+
+    var rowsHtml = pageItems.map(function (r) {
       var grp = Store.getGroup(r.groupId);
       var sourceHtml = r.source === 'api'
         ? '<span class="source-text source-text--api">API · ' + UI.esc(r.connectorName || '接口') + '</span>'
@@ -196,7 +208,23 @@
                 '<th class="is-num" style="width:52px;">操作</th>' +
               '</tr></thead>' +
               '<tbody>' + rowsHtml + '</tbody>' +
-            '</table></div>'
+            '</table></div>' +
+            '<div class="table-foot table-foot--pager">' +
+              '<span class="tabular">显示 ' + (startIdx + 1) + '–' + (startIdx + pageItems.length) + ' / ' + filtered.length + ' 条</span>' +
+              '<div class="pager-controls">' +
+                '<select id="rec-page-size" class="select select--sm" style="width:auto;height:26px;font-size:12px;" aria-label="每页条数">' +
+                  '<option value="20"' + (viewState.pageSize === 20 ? ' selected' : '') + '>20 条/页</option>' +
+                  '<option value="50"' + (viewState.pageSize === 50 ? ' selected' : '') + '>50 条/页</option>' +
+                  '<option value="100"' + (viewState.pageSize === 100 ? ' selected' : '') + '>100 条/页</option>' +
+                  '<option value="0"' + (viewState.pageSize === 0 ? ' selected' : '') + '>全部</option>' +
+                '</select>' +
+                (totalPages > 1
+                  ? '<button type="button" class="btn btn--sm" id="rec-page-prev" style="height:26px;padding:0 8px;"' + (viewState.page <= 1 ? ' disabled' : '') + '>上一页</button>' +
+                    '<span class="cell-meta tabular">' + viewState.page + ' / ' + totalPages + '</span>' +
+                    '<button type="button" class="btn btn--sm" id="rec-page-next" style="height:26px;padding:0 8px;"' + (viewState.page >= totalPages ? ' disabled' : '') + '>下一页</button>'
+                  : '') +
+              '</div>' +
+            '</div>'
           : UI.emptyState({
               title: needle || viewState.source !== 'all' ? '没有匹配的记录' : '当前还没有数据',
               desc: needle || viewState.source !== 'all'
@@ -245,27 +273,54 @@
       });
     }
 
-    /* Filters & search */
+    /* Filters & debounced search */
     var searchInput = container.querySelector('#rec-search');
     if (searchInput) {
       searchInput.addEventListener('input', function () {
+        var val = searchInput.value;
         var pos = searchInput.selectionStart;
-        viewState.search = searchInput.value;
-        renderRecordsView(container, lockedGroupId);
-        var refocused = container.querySelector('#rec-search');
-        if (refocused) {
-          refocused.focus();
-          try { refocused.setSelectionRange(pos, pos); } catch (e) {}
-        }
+        if (recSearchTimer) clearTimeout(recSearchTimer);
+        recSearchTimer = setTimeout(function () {
+          viewState.search = val;
+          viewState.page = 1;
+          renderRecordsView(container, lockedGroupId);
+          var refocused = container.querySelector('#rec-search');
+          if (refocused) {
+            refocused.focus();
+            try { refocused.setSelectionRange(pos, pos); } catch (e) {}
+          }
+        }, 150);
       });
     }
 
     container.querySelectorAll('[data-src-filter]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         viewState.source = btn.getAttribute('data-src-filter');
+        viewState.page = 1;
         renderRecordsView(container, lockedGroupId);
       });
     });
+
+    var recSizeSel = container.querySelector('#rec-page-size');
+    if (recSizeSel) {
+      recSizeSel.addEventListener('change', function () {
+        viewState.pageSize = Number(recSizeSel.value);
+        viewState.page = 1;
+        renderRecordsView(container, lockedGroupId);
+      });
+    }
+    var recPrev = container.querySelector('#rec-page-prev');
+    if (recPrev) {
+      recPrev.addEventListener('click', function () {
+        if (viewState.page > 1) { viewState.page--; renderRecordsView(container, lockedGroupId); }
+      });
+    }
+    var recNext = container.querySelector('#rec-page-next');
+    if (recNext) {
+      recNext.addEventListener('click', function () {
+        if (viewState.page < totalPages) { viewState.page++; renderRecordsView(container, lockedGroupId); }
+      });
+    }
 
     var filterGrp = container.querySelector('#rec-filter-grp');
     if (filterGrp) {

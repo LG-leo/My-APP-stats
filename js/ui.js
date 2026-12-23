@@ -7,6 +7,7 @@
   'use strict';
 
   var toastTimer = null;
+  var undoDrawerTimer = null;
 
   function esc(str) {
     if (str === null || str === undefined) return '';
@@ -40,6 +41,7 @@
     copy: '<rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M5.5 15.5H5a1.5 1.5 0 0 1-1.5-1.5V5A1.5 1.5 0 0 1 5 3.5h9a1.5 1.5 0 0 1 1.5 1.5v.5"/>',
     doc: '<path d="M14 3.5H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.5z"/><path d="M14 3.5v5h5"/><path d="M9 13h6M9 16.5h4"/>',
     spot: '<path d="M4 6h10M4 12h14M4 18h7"/><circle cx="16" cy="6" r="2.2"/><circle cx="19.5" cy="12" r="2.2"/><circle cx="13" cy="18" r="2.2"/>',
+    undo: '<path d="M4.5 9.5h10a5 5 0 0 1 0 10H11"/><path d="M8.5 5.5L4.5 9.5l4 4"/>',
     chevronRight: '<path d="M9 6l6 6-6 6"/>'
   };
 
@@ -78,19 +80,47 @@
     return 'state-text state-text--muted';
   }
 
+  function formatRemaining(ms) {
+    var sec = Math.max(0, Math.ceil(Number(ms || 0) / 1000));
+    var m = Math.floor(sec / 60);
+    var s = sec % 60;
+    return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+  }
+
   function toast(msg, tone) {
     var host = document.getElementById('toast-host');
     if (!host) return;
     if (toastTimer) clearTimeout(toastTimer);
+    var recentUndo = (global.DeskStore && global.DeskStore.consumeRecentAutoUndo)
+      ? global.DeskStore.consumeRecentAutoUndo(800)
+      : null;
     var cls = tone ? ' toast--' + esc(tone) : '';
+    var undoBtnHtml = recentUndo
+      ? '<button type="button" class="toast__undo-btn" data-toast-undo="' + esc(recentUndo.id) + '">' + icon('undo', 12) + '<span>撤回</span></button>'
+      : '';
     host.innerHTML =
       '<div class="toast' + cls + '" role="status">' +
         '<span>' + esc(msg) + '</span>' +
+        undoBtnHtml +
         '<button type="button" class="icon-btn" data-dismiss-toast aria-label="关闭提示">' + icon('close', 13) + '</button>' +
       '</div>';
+    var undoBtn = host.querySelector('[data-toast-undo]');
+    if (undoBtn) {
+      undoBtn.addEventListener('click', function () {
+        var id = undoBtn.getAttribute('data-toast-undo');
+        host.innerHTML = '';
+        var res = global.DeskStore.restoreUndo(id);
+        if (res.ok) {
+          global.DeskApp.rerender();
+          toast('已撤回「' + res.label + '」', 'success');
+        } else {
+          toast(res.error || '无法撤回', 'error');
+        }
+      });
+    }
     var btn = host.querySelector('[data-dismiss-toast]');
     if (btn) btn.addEventListener('click', function () { host.innerHTML = ''; });
-    toastTimer = setTimeout(function () { host.innerHTML = ''; }, 3200);
+    toastTimer = setTimeout(function () { host.innerHTML = ''; }, recentUndo ? 6000 : 3200);
   }
 
   function copyText(text, okMsg) {
@@ -127,6 +157,10 @@
   }
 
   function closeModal() {
+    if (undoDrawerTimer) {
+      clearInterval(undoDrawerTimer);
+      undoDrawerTimer = null;
+    }
     var root = document.getElementById('modal-root');
     if (!root) return;
     root.classList.remove('is-open', 'is-drawer', 'is-palette');
@@ -510,6 +544,120 @@
     });
   }
 
+  /* ---------------- 2-Minute Temporary Undo & Snapshot Vault Drawer ---------------- */
+  function openUndoDrawer() {
+    var Store = global.DeskStore;
+    var body =
+      '<div class="stack-md">' +
+        '<div class="row-between" style="gap:10px;padding-bottom:10px;border-bottom:1px solid var(--divider);">' +
+          '<p class="panel__desc" style="margin:0;">删除、批量导入或恢复备份前的数据会在此暂存 <strong>2 分钟</strong>，过期自动清理；也可手动暂存当前快照。</p>' +
+        '</div>' +
+        '<div class="row-between" style="gap:8px;">' +
+          '<button type="button" class="btn btn--sm btn--primary" id="undo-save-now">' + icon('plus', 13) + '<span>暂存当前快照</span></button>' +
+          '<button type="button" class="btn btn--sm btn--ghost" id="undo-clear-all">清空暂存</button>' +
+        '</div>' +
+        '<div id="undo-list-host" class="undo-list"></div>' +
+      '</div>';
+
+    var drawer = openDrawer({
+      title: '临时数据 · 2 分钟撤回',
+      body: body,
+      footer: '<button type="button" class="btn" data-close-modal>关闭</button>'
+    });
+    if (!drawer) return;
+
+    var listHost = drawer.querySelector('#undo-list-host');
+    var clearBtn = drawer.querySelector('#undo-clear-all');
+
+    function renderEntries() {
+      var entries = Store.getUndoEntries();
+      if (clearBtn) clearBtn.disabled = !entries.length;
+      if (!entries.length) {
+        listHost.innerHTML = emptyState({
+          title: '暂无可撤回的临时数据',
+          desc: '执行删除、导入或点击上方「暂存当前快照」后，可在 2 分钟内随时撤回。'
+        });
+        return;
+      }
+      listHost.innerHTML = entries.map(function (entry) {
+        var timeStr = formatRemaining(entry.remainingMs);
+        var clock = new Date(entry.createdAt);
+        var createdText = String(clock.getHours()).padStart(2, '0') + ':' + String(clock.getMinutes()).padStart(2, '0') + ':' + String(clock.getSeconds()).padStart(2, '0');
+        var urgent = entry.remainingMs < 30000 ? ' is-urgent' : '';
+        return (
+          '<div class="undo-item">' +
+            '<div class="undo-item__main">' +
+              '<div class="undo-item__title">' + esc(entry.label) + '</div>' +
+              '<div class="undo-item__meta">' +
+                '<span class="mono">' + createdText + '</span>' +
+                '<span class="meta-sep">·</span>' +
+                '<span class="undo-item__timer mono' + urgent + '" data-undo-exp="' + entry.expiresAt + '">剩 ' + timeStr + '</span>' +
+              '</div>' +
+            '</div>' +
+            '<button type="button" class="btn btn--sm" data-restore-undo="' + esc(entry.id) + '">' + icon('undo', 12) + '<span>撤回</span></button>' +
+          '</div>'
+        );
+      }).join('');
+
+      listHost.querySelectorAll('[data-restore-undo]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var res = Store.restoreUndo(btn.getAttribute('data-restore-undo'));
+          if (res.ok) {
+            closeModal();
+            global.DeskApp.rerender();
+            toast('已撤回「' + res.label + '」', 'success');
+          } else {
+            toast(res.error || '撤回失败', 'error');
+            renderEntries();
+          }
+        });
+      });
+    }
+
+    renderEntries();
+
+    var saveNowBtn = drawer.querySelector('#undo-save-now');
+    if (saveNowBtn) {
+      saveNowBtn.addEventListener('click', function () {
+        var now = new Date();
+        var stamp = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0') + ':' + String(now.getSeconds()).padStart(2, '0');
+        Store.saveTempSnapshot('手动暂存快照 ' + stamp);
+        renderEntries();
+        toast('已暂存当前数据快照（2 分钟内可撤回）', 'success');
+      });
+    }
+
+    if (clearBtn) {
+      clearBtn.addEventListener('click', function () {
+        Store.clearUndo();
+        renderEntries();
+      });
+    }
+
+    if (undoDrawerTimer) clearInterval(undoDrawerTimer);
+    undoDrawerTimer = setInterval(function () {
+      var timers = drawer.querySelectorAll('[data-undo-exp]');
+      if (!timers.length) {
+        if (!Store.getUndoEntries().length) return;
+        renderEntries();
+        return;
+      }
+      var now = Date.now();
+      var anyExpired = false;
+      timers.forEach(function (el) {
+        var exp = Number(el.getAttribute('data-undo-exp'));
+        var left = exp - now;
+        if (left <= 0) {
+          anyExpired = true;
+        } else {
+          el.textContent = '剩 ' + formatRemaining(left);
+          el.classList.toggle('is-urgent', left < 30000);
+        }
+      });
+      if (anyExpired) renderEntries();
+    }, 1000);
+  }
+
   /* ---------------- Spotlight Command Palette (⌘K) ---------------- */
   function openSpotlight() {
     var Store = global.DeskStore;
@@ -792,6 +940,14 @@
             ? '<button type="button" class="btn btn--primary" data-toolbar-add-doc>' + icon('plus', 14) + '<span>新建 Markdown</span></button>'
             : '<button type="button" class="btn btn--primary" data-toolbar-add-record="' + esc(groupId) + '">' + icon('plus', 14) + '<span>新增数据</span></button>')));
 
+    var undoCount = global.DeskStore.getUndoEntries ? global.DeskStore.getUndoEntries().length : 0;
+    var undoBtnHtml =
+      '<button type="button" class="btn btn--ghost toolbar-undo-btn' + (undoCount > 0 ? ' has-items' : '') + '" data-open-undo aria-label="临时撤回记录（2 分钟内有效）" title="临时数据 / 2 分钟撤回（⌘Z）">' +
+        icon('undo', 14) +
+        '<span class="toolbar-undo-btn__label">暂存撤回</span>' +
+        '<span class="toolbar-undo-btn__badge tabular" data-undo-badge' + (undoCount > 0 ? '' : ' hidden') + '>' + undoCount + '</span>' +
+      '</button>';
+
     return (
       '<div class="toolbar-left">' +
         '<button type="button" class="icon-btn mobile-menu-btn" data-open-mobile-nav aria-label="打开导航菜单">' + icon('menu', 16) + '</button>' +
@@ -802,6 +958,7 @@
         '</div>' +
       '</div>' +
       '<div class="toolbar-actions">' +
+        undoBtnHtml +
         primaryBtn +
       '</div>'
     );
@@ -833,6 +990,7 @@
     openGroupModal: openGroupModal,
     openRecordModal: openRecordModal,
     openRecordInspector: openRecordInspector,
+    openUndoDrawer: openUndoDrawer,
     openSpotlight: openSpotlight,
     renderSidebar: renderSidebar,
     renderToolbar: renderToolbar,

@@ -26,30 +26,210 @@
   ];
 
   var PRODUCT_COLORS_DARK = [
-    '#60A5FA', // 1. Blue
+    '#60A5FA', // 1. Sky Blue
     '#FB7185', // 2. Rose
     '#2DD4BF', // 3. Teal
-    '#FBBF24', // 4. Amber
+    '#FACC15', // 4. Pure Yellow
     '#A78BFA', // 5. Violet
     '#4ADE80', // 6. Emerald
     '#F472B6', // 7. Pink
-    '#38BDF8', // 8. Sky
+    '#38BDF8', // 8. Cyan-Sky
     '#FB923C', // 9. Orange
     '#818CF8', // 10. Indigo
     '#A3E635', // 11. Lime
     '#E879F9', // 12. Fuchsia
-    '#22D3EE', // 13. Cyan
-    '#F59E0B', // 14. Gold-Bronze
+    '#22D3EE', // 13. Aqua
+    '#FF5D5D', // 14. Coral Red (distinct from Yellow & Orange)
     '#CBD5E1'  // 15. Light Slate
   ];
 
+  /* 模块级交互状态：控制当前激活表、输入模式、趋势连线、隐藏的产品列与纵轴单位 */
   var cmpState = {
     activeId: null,
     inputMode: 'markdown', // 'markdown' | 'grid'
     showLines: false,
-    focusedProdIdx: null, // click legend to isolate 1 product
+    hiddenProdIndices: [], // 被隐藏的产品索引列表（空数组表示全部显示）
+    ghostHidden: false,    // false = 彻底隐藏不绘制；true = 仅淡化作为参考背景
     scoreUnit: ''
   };
+
+  /** 判断某个产品索引是否处于隐藏状态 */
+  function isProdHidden(pIdx) {
+    return Array.isArray(cmpState.hiddenProdIndices) && cmpState.hiddenProdIndices.indexOf(pIdx) !== -1;
+  }
+
+  /** 是否至少隐藏了一个产品 */
+  function hasHidden() {
+    return Array.isArray(cmpState.hiddenProdIndices) && cmpState.hiddenProdIndices.length > 0;
+  }
+
+  /** 统计当前可见产品数量 */
+  function getVisibleCount(matrix) {
+    if (!matrix || !Array.isArray(matrix.products)) return 0;
+    var cnt = 0;
+    for (var i = 0; i < matrix.products.length; i++) {
+      if (!isProdHidden(i)) cnt++;
+    }
+    return cnt;
+  }
+
+  /**
+   * 构造可独立导出的完整 SVG 字符串（含背景卡片、标题、图例与内嵌样式）
+   * 仅在未开启「淡化参考」时过滤掉已隐藏的产品图例，确保导出图与当前视图一致
+   */
+  function buildExportableSvg(matrix, activeCmp, chartType, unit, UI) {
+    var host = document.querySelector('#cmp-chart-host .scat-svg');
+    if (!host) return null;
+    var isDark = document.documentElement.classList.contains('dark');
+    var bg = isDark ? '#0f172a' : '#f8fafc';
+    var fg = isDark ? '#f1f5f9' : '#0f172a';
+    var subFg = isDark ? '#94a3b8' : '#475569';
+    var gridColor = isDark ? 'rgba(148,163,184,0.22)' : 'rgba(15,23,42,0.12)';
+    var baseColor = isDark ? 'rgba(148,163,184,0.45)' : 'rgba(15,23,42,0.28)';
+    var dotStroke = isDark ? 'rgba(15,23,42,0.9)' : 'rgba(255,255,255,0.94)';
+
+    var inner = host.innerHTML;
+    var titleText = String(activeCmp.title || '对比图表');
+    var exportedLegend = [];
+    matrix.products.forEach(function (p, i) {
+      var hidden = isProdHidden(i);
+      if (hidden && !cmpState.ghostHidden) return;
+      exportedLegend.push({ name: p, origIdx: i, hidden: hidden });
+    });
+    var legendItems = exportedLegend.map(function (item, pos) {
+      var color = getProductColor(item.origIdx, isDark);
+      return '<g opacity="' + (item.hidden ? '0.28' : '1') + '" transform="translate(' + (40 + (pos % 10) * 70) + ',' + (62 + Math.floor(pos / 10) * 20) + ')">' +
+        '<circle cx="5" cy="-4" r="4" fill="' + color + '"/>' +
+        '<text x="14" y="0" font-family="Plus Jakarta Sans, -apple-system, sans-serif" font-size="11" font-weight="600" fill="' + fg + '">' + UI.esc(String(item.name).slice(0, 6)) + '</text>' +
+      '</g>';
+    }).join('');
+    var legendRows = Math.max(1, Math.ceil(exportedLegend.length / 10));
+    var chartOffsetY = 66 + legendRows * 20;
+    var totalW = 820;
+    var totalH = chartOffsetY + 410;
+
+    var styleTag =
+      '<style>' +
+        '.scat-grid{stroke:' + gridColor + ';stroke-width:1;stroke-dasharray:3 4;}' +
+        '.scat-grid.is-base{stroke:' + baseColor + ';stroke-dasharray:none;}' +
+        '.scat-vguide{stroke:' + gridColor + ';stroke-width:1;opacity:0.55;}' +
+        '.scat-tick{font-family:IBM Plex Mono, monospace;font-size:11px;fill:' + subFg + ';}' +
+        '.scat-tick--x{font-family:Plus Jakarta Sans, -apple-system, sans-serif;font-size:11.5px;font-weight:600;fill:' + fg + ';}' +
+        '.scat-axis-title{font-family:Plus Jakarta Sans, -apple-system, sans-serif;font-size:11.5px;font-weight:600;fill:' + subFg + ';}' +
+        '.scat-dot{stroke:' + dotStroke + ';stroke-width:1;}' +
+        '.scat-dot.is-focused{stroke-width:1.6;}' +
+        '.scat-dot.is-faded,.scat-bar.is-faded{opacity:0.14;}' +
+      '</style>';
+
+    return (
+      '<?xml version="1.0" encoding="UTF-8"?>' +
+      '<svg xmlns="http://www.w3.org/2000/svg" width="' + totalW + '" height="' + totalH + '" viewBox="0 0 ' + totalW + ' ' + totalH + '">' +
+        styleTag +
+        '<rect x="0" y="0" width="' + totalW + '" height="' + totalH + '" rx="16" fill="' + bg + '"/>' +
+        '<text x="40" y="34" font-family="Plus Jakarta Sans, -apple-system, sans-serif" font-size="18" font-weight="700" fill="' + fg + '">' + UI.esc(titleText) + '</text>' +
+        '<text x="' + (totalW - 40) + '" y="34" text-anchor="end" font-family="Plus Jakarta Sans, -apple-system, sans-serif" font-size="11.5" fill="' + subFg + '">' +
+          UI.esc((chartType === 'bar' ? '柱状对比' : 'Spot 散点图') + (unit ? ' · 单位：' + unit : '') + (hasHidden() && !cmpState.ghostHidden ? ' · 显示 ' + exportedLegend.length + '/' + matrix.products.length : '')) +
+        '</text>' +
+        legendItems +
+        '<g transform="translate(20,' + chartOffsetY + ')">' + inner + '</g>' +
+      '</svg>'
+    );
+  }
+
+  function exportChartPng(svgText, fileName, UI) {
+    var img = new Image();
+    var svgBlob = new Blob([svgText], { type: 'image/svg+xml;charset=utf-8' });
+    var url = URL.createObjectURL(svgBlob);
+    img.onload = function () {
+      var scale = 2;
+      var canvas = document.createElement('canvas');
+      canvas.width = img.width * scale;
+      canvas.height = img.height * scale;
+      var ctx = canvas.getContext('2d');
+      ctx.scale(scale, scale);
+      ctx.drawImage(img, 0, 0);
+      URL.revokeObjectURL(url);
+      canvas.toBlob(function (blob) {
+        if (!blob) {
+          UI.toast('导出 PNG 失败，请改用导出 SVG', 'error');
+          return;
+        }
+        var pngUrl = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.href = pngUrl;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(function () { URL.revokeObjectURL(pngUrl); }, 1000);
+        UI.toast('已导出高清 PNG 图片（2× 分辨率）', 'success');
+      }, 'image/png');
+    };
+    img.onerror = function () {
+      URL.revokeObjectURL(url);
+      UI.toast('PNG 渲染失败，已改为导出 SVG', 'error');
+    };
+    img.src = url;
+  }
+
+  function openMatrixImportModal(onApply) {
+    var UI = global.DeskUI;
+    var Engine = global.DeskDataEngine;
+    var body =
+      '<div class="stack-md">' +
+        '<p class="panel__desc">上传 <strong>.csv / .tsv</strong> 文件，或直接从 <strong>Excel / Numbers / 飞书表格</strong> 复制整张表粘贴到下方（第一行为产品名，第一列为时间点）。</p>' +
+        '<div class="row-wrap" style="gap:8px;">' +
+          '<label class="btn btn--sm" style="cursor:pointer;">' + UI.icon('upload', 13) + '<span>选择 CSV / TSV 文件</span><input id="cmp-imp-file" type="file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values" hidden /></label>' +
+          '<span id="cmp-imp-hint" class="cell-meta">等待数据输入…</span>' +
+        '</div>' +
+        '<textarea id="cmp-imp-text" class="textarea mono" rows="7" placeholder="时间\tA\tB\tC&#10;1月\t72\t88\t64&#10;2月\t78\t84\t69&#10;3月\t85\t90\t75"></textarea>' +
+      '</div>';
+
+    var sheet = UI.openModal({
+      title: '导入 Excel / CSV 到对比图表',
+      wide: true,
+      body: body,
+      footer:
+        '<button type="button" class="btn" data-close-modal>取消</button>' +
+        '<button type="button" class="btn btn--primary" id="cmp-imp-apply" disabled>转换为对比图表</button>'
+    });
+    if (!sheet) return;
+
+    var ta = sheet.querySelector('#cmp-imp-text');
+    var hint = sheet.querySelector('#cmp-imp-hint');
+    var fileEl = sheet.querySelector('#cmp-imp-file');
+    var applyBtn = sheet.querySelector('#cmp-imp-apply');
+    var parsedMatrix = null;
+
+    function refreshParse() {
+      parsedMatrix = Engine.delimitedTableToMatrix(ta.value);
+      if (parsedMatrix && parsedMatrix.products.length && parsedMatrix.metrics.length) {
+        hint.textContent = '已识别 ' + parsedMatrix.products.length + ' 个产品 · ' + parsedMatrix.metrics.length + ' 个时间点';
+        applyBtn.disabled = false;
+      } else {
+        hint.textContent = ta.value.trim() ? '格式暂未识别（至少需要 2 列和 1 行数据）' : '等待数据输入…';
+        applyBtn.disabled = true;
+      }
+    }
+
+    ta.addEventListener('input', refreshParse);
+    fileEl.addEventListener('change', function (e) {
+      var f = e.target.files && e.target.files[0];
+      if (!f) return;
+      var reader = new FileReader();
+      reader.onload = function () {
+        ta.value = String(reader.result || '');
+        refreshParse();
+      };
+      reader.readAsText(f);
+    });
+    applyBtn.addEventListener('click', function () {
+      if (!parsedMatrix) return;
+      UI.closeModal();
+      if (typeof onApply === 'function') onApply(parsedMatrix);
+    });
+    setTimeout(function () { ta.focus(); }, 25);
+  }
 
   function getProductColor(idx, isDark) {
     var palette = isDark ? PRODUCT_COLORS_DARK : PRODUCT_COLORS_LIGHT;
@@ -89,14 +269,16 @@
     return String(Number(val.toFixed(2)));
   }
 
-  function computeGlobalBounds(matrix) {
+  /** 计算矩阵数值边界（可选仅统计未隐藏产品，用于纵轴自动缩放） */
+  function computeGlobalBounds(matrix, onlyVisible) {
     var min = Infinity;
     var max = -Infinity;
     var count = 0;
     var unitCounts = {};
     (matrix.metrics || []).forEach(function (m) {
       if (m.unit) unitCounts[m.unit] = (unitCounts[m.unit] || 0) + 1;
-      (m.values || []).forEach(function (cell) {
+      (m.values || []).forEach(function (cell, pIdx) {
+        if (onlyVisible && isProdHidden(pIdx)) return;
         if (cell.value !== null && Number.isFinite(cell.value)) {
           if (cell.value < min) min = cell.value;
           if (cell.value > max) max = cell.value;
@@ -114,20 +296,21 @@
   }
 
   /**
-   * Primary 2D Spot Scatter Plot: Y-axis = 分数 (Score), X-axis = 时间 (Time)
-   * Up to 15+ distinct product colors with subtle jitter when values tie.
+   * 2D Spot 散点图渲染：纵轴 = 分数，横轴 = 时间
+   * 默认彻底跳过已隐藏产品（不绘制点、不绘制连线）；开启 ghostHidden 后以低透明度作为背景参考
    */
   function renderScatterSpotSvg(matrix, unit, UI) {
     var isDark = document.documentElement.classList.contains('dark');
-    var bounds = computeGlobalBounds(matrix);
+    var bounds = computeGlobalBounds(matrix, !cmpState.ghostHidden);
+    if (!bounds.count) bounds = computeGlobalBounds(matrix, false);
     var yMax = niceAxisMax(bounds.max);
     var yMin = bounds.min < 0 ? Math.floor(bounds.min / (yMax / 4)) * (yMax / 4) : 0;
     var ySpan = (yMax - yMin) || 100;
 
-    var W = 760;
+    var W = 780;
     var H = 396;
     var padL = 56;
-    var padR = 28;
+    var padR = 52;
     var padT = 36;
     var padB = 56;
     var plotW = W - padL - padR;
@@ -168,10 +351,12 @@
       '<text x="' + padL + '" y="' + (padT - 14) + '" text-anchor="start" class="scat-axis-title">↑ ' + UI.esc(yTitle) + '</text>' +
       '<text x="' + (W - padR) + '" y="' + (H - 12) + '" text-anchor="end" class="scat-axis-title">时间 / 对比项 →</text>';
 
-    // Optional trend lines per product
+    // 按产品绘制可选趋势连线（彻底隐藏模式下跳过已隐藏产品）
     var linesSvg = '';
     if (cmpState.showLines && xCount > 1) {
       matrix.products.forEach(function (prod, pIdx) {
+        var hidden = isProdHidden(pIdx);
+        if (hidden && !cmpState.ghostHidden) return;
         var pts = [];
         for (var ti = 0; ti < xCount; ti++) {
           var cell = matrix.metrics[ti].values[pIdx];
@@ -180,30 +365,33 @@
           }
         }
         if (pts.length > 1) {
-          var faded = cmpState.focusedProdIdx !== null && cmpState.focusedProdIdx !== pIdx;
-          linesSvg += '<polyline points="' + pts.join(' ') + '" fill="none" stroke="' + getProductColor(pIdx, isDark) + '" stroke-width="' + (faded ? 1.2 : 2.2) + '" stroke-linecap="round" stroke-linejoin="round" opacity="' + (faded ? 0.14 : 0.72) + '" />';
+          var strokeW = hidden ? 0.75 : (hasHidden() ? 1.55 : 1.15);
+          var lineOp = hidden ? 0.12 : (hasHidden() ? 0.88 : 0.65);
+          linesSvg += '<polyline points="' + pts.join(' ') + '" fill="none" stroke="' + getProductColor(pIdx, isDark) + '" stroke-width="' + strokeW + '" stroke-linecap="round" stroke-linejoin="round" opacity="' + lineOp + '" data-line-pidx="' + pIdx + '" />';
         }
       });
     }
 
-    // Detect close/tied values at same X so overlapping spots fan slightly horizontally
+    // 同时间点数值接近时做轻微水平扇形偏移，避免圆点完全重叠
     var dotCoords = [];
     for (var tIdx = 0; tIdx < xCount; tIdx++) {
       var bucket = [];
       for (var pIdx = 0; pIdx < matrix.products.length; pIdx++) {
+        var hiddenProd = isProdHidden(pIdx);
+        if (hiddenProd && !cmpState.ghostHidden) continue;
         var c = matrix.metrics[tIdx].values[pIdx];
         if (c && c.value !== null) {
-          bucket.push({ pIdx: pIdx, tIdx: tIdx, val: c.value, raw: c.raw, prod: matrix.products[pIdx], time: matrix.metrics[tIdx].name });
+          bucket.push({ pIdx: pIdx, tIdx: tIdx, val: c.value, raw: c.raw, prod: matrix.products[pIdx], time: matrix.metrics[tIdx].name, hidden: hiddenProd });
         }
       }
       bucket.sort(function (a, b) { return a.val - b.val; });
-      // Assign slight horizontal offsets for items within 3% of Y span
+      // 纵向距离小于 6px 的相邻点归为一组并水平错开
       var groups = [];
       bucket.forEach(function (item) {
         var placed = false;
         for (var gi = 0; gi < groups.length; gi++) {
           var gLast = groups[gi][groups[gi].length - 1];
-          if (Math.abs(yPos(item.val) - yPos(gLast.val)) < 9) {
+          if (Math.abs(yPos(item.val) - yPos(gLast.val)) < 6) {
             groups[gi].push(item);
             placed = true;
             break;
@@ -212,7 +400,7 @@
         if (!placed) groups.push([item]);
       });
       groups.forEach(function (grp) {
-        var span = Math.min(32, (grp.length - 1) * 7);
+        var span = Math.min(22, (grp.length - 1) * 4.5);
         grp.forEach(function (item, idx) {
           var dx = grp.length > 1 ? (-span / 2 + (span * idx) / (grp.length - 1)) : 0;
           dotCoords.push({
@@ -222,24 +410,24 @@
             tIdx: item.tIdx,
             val: item.val,
             prod: item.prod,
-            time: item.time
+            time: item.time,
+            hidden: item.hidden
           });
         });
       });
     }
 
-    // Plot spots (draw non-focused first so focused product sits cleanly on top)
+    // 先绘制参考淡化点，再绘制可见产品点，确保主产品位于最上层
     var sortedDots = dotCoords.slice().sort(function (a, b) {
-      var af = cmpState.focusedProdIdx === a.pIdx ? 1 : 0;
-      var bf = cmpState.focusedProdIdx === b.pIdx ? 1 : 0;
-      return af - bf;
+      return (a.hidden ? 0 : 1) - (b.hidden ? 0 : 1);
     });
 
+    var visCount = getVisibleCount(matrix);
     var dotsSvg = sortedDots.map(function (d) {
       var color = getProductColor(d.pIdx, isDark);
-      var isFocused = cmpState.focusedProdIdx === d.pIdx;
-      var isFaded = cmpState.focusedProdIdx !== null && !isFocused;
-      var r = isFocused ? 8.5 : (matrix.products.length > 10 ? 6 : 7);
+      var isFaded = d.hidden && cmpState.ghostHidden;
+      var isFocused = !d.hidden && hasHidden();
+      var r = isFocused ? 4.4 : ((visCount > 10 || matrix.products.length > 10 && !hasHidden()) ? 3.2 : 3.8);
       var valText = UI.formatNumber(d.val) + (unit ? ' ' + unit : '');
       return '<circle class="scat-dot' + (isFaded ? ' is-faded' : '') + (isFocused ? ' is-focused' : '') + '"' +
         ' cx="' + d.cx.toFixed(1) + '" cy="' + d.cy.toFixed(1) + '" r="' + r + '"' +
@@ -268,24 +456,32 @@
   }
 
   /**
-   * Grouped Vertical Bar Chart: Y-axis = 分数 (Score), X-axis = 时间 (Time)
+   * 分组柱状图渲染：纵轴 = 分数，横轴 = 时间
+   * 默认彻底隐藏被关闭的产品并自动拉宽剩余柱子，方便专注对比 A / B 等少数产品
    */
   function renderGroupedBarSvg(matrix, unit, UI) {
     var isDark = document.documentElement.classList.contains('dark');
-    var bounds = computeGlobalBounds(matrix);
+    var bounds = computeGlobalBounds(matrix, !cmpState.ghostHidden);
+    if (!bounds.count) bounds = computeGlobalBounds(matrix, false);
     var yMax = niceAxisMax(bounds.max);
     var ySpan = yMax || 100;
 
-    var W = 760;
+    var W = 780;
     var H = 396;
     var padL = 56;
-    var padR = 24;
+    var padR = 52;
     var padT = 36;
     var padB = 56;
     var plotW = W - padL - padR;
     var plotH = H - padT - padB;
     var xCount = matrix.metrics.length;
-    var pCount = matrix.products.length;
+
+    // 收集实际参与排布的产品索引（彻底隐藏模式下仅包含可见产品）
+    var activeProdIndices = [];
+    for (var k = 0; k < matrix.products.length; k++) {
+      if (cmpState.ghostHidden || !isProdHidden(k)) activeProdIndices.push(k);
+    }
+    var pCount = Math.max(1, activeProdIndices.length);
 
     var gridSvg = '';
     for (var yi = 0; yi <= 5; yi++) {
@@ -297,8 +493,8 @@
 
     var groupW = plotW / xCount;
     var innerW = groupW * 0.78;
-    var barW = Math.max(3, Math.min(26, (innerW / pCount) - 1.5));
-    var usedW = barW * pCount + Math.max(0, pCount - 1) * 1.5;
+    var barW = Math.max(3, Math.min(34, (innerW / pCount) - 2));
+    var usedW = barW * pCount + Math.max(0, pCount - 1) * 2;
 
     var barsSvg = '';
     var labelsSvg = '';
@@ -308,14 +504,15 @@
       if (lbl.length > 10) lbl = lbl.slice(0, 9) + '…';
       labelsSvg += '<text x="' + (padL + (ti + 0.5) * groupW).toFixed(1) + '" y="' + (H - padB + 22) + '" text-anchor="middle" class="scat-tick scat-tick--x">' + UI.esc(lbl) + '</text>';
 
-      for (var pi = 0; pi < pCount; pi++) {
+      for (var slot = 0; slot < activeProdIndices.length; slot++) {
+        var pi = activeProdIndices[slot];
         var cell = matrix.metrics[ti].values[pi];
         if (!cell || cell.value === null) continue;
         var h = Math.max(1, (Math.max(0, cell.value) / ySpan) * plotH);
-        var bx = gx + pi * (barW + 1.5);
+        var bx = gx + slot * (barW + 2);
         var by = padT + plotH - h;
         var color = getProductColor(pi, isDark);
-        var faded = cmpState.focusedProdIdx !== null && cmpState.focusedProdIdx !== pi;
+        var faded = isProdHidden(pi) && cmpState.ghostHidden;
         var valText = UI.formatNumber(cell.value) + (unit ? ' ' + unit : '');
         barsSvg += '<rect class="scat-bar' + (faded ? ' is-faded' : '') + '"' +
           ' x="' + bx.toFixed(1) + '" y="' + by.toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + h.toFixed(1) + '"' +
@@ -348,6 +545,7 @@
     );
   }
 
+  /** 渲染图表主体（多显/多隐图例控制栏 + SVG 画布 + 底部统计摘要） */
   function renderChartPanelBody(matrix, activeCmp, chartType, UI) {
     if (!matrix || !matrix.products.length || !matrix.metrics.length) {
       return UI.emptyState({
@@ -357,34 +555,57 @@
     }
 
     var isDark = document.documentElement.classList.contains('dark');
-    var bounds = computeGlobalBounds(matrix);
-    var unit = cmpState.scoreUnit !== '' ? cmpState.scoreUnit : (bounds.detectedUnit || (activeCmp.metricMeta && activeCmp.metricMeta._unit) || '');
+    var allBounds = computeGlobalBounds(matrix, false);
+    var visBounds = computeGlobalBounds(matrix, !cmpState.ghostHidden);
+    var bounds = visBounds.count ? visBounds : allBounds;
+    var unit = cmpState.scoreUnit !== '' ? cmpState.scoreUnit : (allBounds.detectedUnit || (activeCmp.metricMeta && activeCmp.metricMeta._unit) || '');
 
+    var totalCount = matrix.products.length;
+    var visCount = getVisibleCount(matrix);
     var legendHtml = matrix.products.map(function (p, i) {
       var color = getProductColor(i, isDark);
-      var active = cmpState.focusedProdIdx === i;
-      var faded = cmpState.focusedProdIdx !== null && !active;
-      return '<button type="button" class="spot-legend__btn' + (active ? ' is-active' : '') + (faded ? ' is-faded' : '') + '" data-legend-idx="' + i + '" title="点击高亮或取消高亮产品 ' + UI.esc(p) + '">' +
-        '<span class="spot-legend__dot" style="background:' + color + ';"></span>' +
+      var hidden = isProdHidden(i);
+      return '<button type="button" class="spot-legend__btn' + (hidden ? ' is-hidden' : ' is-visible') + '" data-legend-idx="' + i + '" aria-pressed="' + (!hidden) + '" title="' + (hidden ? '点击显示 ' : '点击隐藏 ') + UI.esc(p) + '">' +
+        '<span class="spot-legend__dot" style="background:' + (hidden ? 'transparent' : color) + ';border-color:' + color + ';"></span>' +
         '<span>' + UI.esc(p) + '</span>' +
       '</button>';
     }).join('');
 
-    var chartSvg = chartType === 'bar'
-      ? renderGroupedBarSvg(matrix, unit, UI)
-      : renderScatterSpotSvg(matrix, unit, UI);
+    var legendActionsHtml =
+      '<div class="spot-legend__actions">' +
+        (visCount < totalCount
+          ? '<button type="button" class="btn btn--sm btn--ghost spot-legend__act" id="legend-show-all-btn">全部显示</button>'
+          : '') +
+        (totalCount > 1
+          ? '<button type="button" class="btn btn--sm btn--ghost spot-legend__act" id="legend-invert-btn" title="互换当前显示与隐藏的产品">反选</button>'
+          : '') +
+        (visCount > 0 && totalCount > 1
+          ? '<button type="button" class="btn btn--sm btn--ghost spot-legend__act" id="legend-hide-all-btn" title="先全部隐藏，再单独点击要看的产品">全隐</button>'
+          : '') +
+        (hasHidden()
+          ? '<label class="switch spot-legend__ghost" title="开启后被隐藏的产品仍会淡化显示作为背景参考"><input type="checkbox" id="legend-ghost-toggle"' + (cmpState.ghostHidden ? ' checked' : '') + ' /><span>淡化参考</span></label>'
+          : '') +
+      '</div>';
+
+    var chartContent = (visCount === 0 && !cmpState.ghostHidden)
+      ? UI.emptyState({
+          title: '已隐藏全部产品',
+          desc: '点击上方任意产品图例（如 A、B）单独显示，或恢复显示全部产品。',
+          actionHtml: '<button type="button" class="btn btn--sm btn--primary" id="legend-empty-restore">全部显示</button>'
+        })
+      : (chartType === 'bar'
+          ? renderGroupedBarSvg(matrix, unit, UI)
+          : renderScatterSpotSvg(matrix, unit, UI));
 
     return (
-      '<div class="spot-legend" aria-label="产品颜色图例（共 ' + matrix.products.length + ' 个产品）">' +
+      '<div class="spot-legend" aria-label="产品显示/隐藏控制（当前显示 ' + visCount + ' / ' + totalCount + '）">' +
         legendHtml +
-        (cmpState.focusedProdIdx !== null
-          ? '<button type="button" class="btn btn--sm btn--ghost" id="legend-clear-btn" style="height:24px;padding:0 8px;font-size:11.5px;">显示全部</button>'
-          : '') +
+        legendActionsHtml +
       '</div>' +
-      chartSvg +
-      '<div class="row-between" style="padding-top:10px;border-top:1px solid var(--divider);font-size:11.5px;color:var(--text-tertiary);">' +
-        '<span class="tabular">' + matrix.products.length + ' 个产品 · ' + matrix.metrics.length + ' 个时间点 · 分数范围 ' + UI.formatNumber(bounds.min) + ' – ' + UI.formatNumber(bounds.max) + (unit ? ' ' + UI.esc(unit) : '') + '</span>' +
-        '<span>点击图例可单独高亮某个产品</span>' +
+      chartContent +
+      '<div class="row-between" style="padding-top:10px;border-top:1px solid var(--divider);font-size:11.5px;color:var(--text-tertiary);flex-wrap:wrap;gap:6px;">' +
+        '<span class="tabular">显示 ' + visCount + ' / ' + totalCount + ' 个产品 · ' + matrix.metrics.length + ' 个时间点 · 分数范围 ' + UI.formatNumber(bounds.min) + ' – ' + UI.formatNumber(bounds.max) + (unit ? ' ' + UI.esc(unit) : '') + '</span>' +
+        '<span>点击图例可直接显示 / 隐藏对应产品（支持多选）</span>' +
       '</div>'
     );
   }
@@ -507,14 +728,18 @@
 
     var activeCmp = list.find(function (c) { return c.id === cmpState.activeId; }) || list[0];
     if (cmpState.activeId !== activeCmp.id) {
-      cmpState.focusedProdIdx = null;
+      cmpState.hiddenProdIndices = [];
       cmpState.scoreUnit = (activeCmp.metricMeta && activeCmp.metricMeta._unit) || '';
     }
     cmpState.activeId = activeCmp.id;
     var chartType = activeCmp.chartType === 'bar' ? 'bar' : 'spot';
     var matrix = Engine.parseComparisonMatrix(activeCmp.markdown);
-    if (cmpState.focusedProdIdx !== null && (!matrix || cmpState.focusedProdIdx >= matrix.products.length)) {
-      cmpState.focusedProdIdx = null;
+    if (matrix) {
+      cmpState.hiddenProdIndices = cmpState.hiddenProdIndices.filter(function (idx) {
+        return idx >= 0 && idx < matrix.products.length;
+      });
+    } else {
+      cmpState.hiddenProdIndices = [];
     }
 
     var maxCmps = Store.MAX_COMPARISONS || 10;
@@ -549,14 +774,14 @@
           '<p class="page-subtitle">纵轴为分数，横轴为时间，支持 15 种独立颜色代表不同产品；最多可创建 ' + maxCmps + ' 个对比表格。</p>' +
         '</div>' +
         '<div class="row-wrap">' +
+          '<button type="button" class="btn" id="cmp-import-excel">' + UI.icon('upload', 14) + '<span>导入 CSV/Excel</span></button>' +
           '<button type="button" class="btn" id="cmp-load-15">15 产品示例</button>' +
           '<button type="button" class="btn" id="cmp-copy-md">' + UI.icon('copy', 14) + '<span>复制 Markdown</span></button>' +
           '<button type="button" class="btn" id="cmp-export-md">' + UI.icon('download', 14) + '<span>导出 .md</span></button>' +
-          '<button type="button" class="btn btn--primary" id="cmp-new-btn"' + (atLimit ? ' disabled title="已达上限 10 个，请先删除一个"' : '') + '>' + UI.icon('plus', 14) + '<span>新建对比</span></button>' +
         '</div>' +
       '</div>' +
 
-      '<div class="cmp-tabs-bar">' +
+      '<div class="cmp-tabs-bar cmp-tabs-bar--single">' +
         '<div class="cmp-tabs-scroll" role="tablist" aria-label="对比表格切换（' + list.length + ' / ' + maxCmps + '）">' +
           tabsHtml +
           (!atLimit
@@ -564,28 +789,30 @@
             : '') +
           '<span class="cmp-limit-count tabular" title="当前表格数量 / 上限">' + list.length + ' / ' + maxCmps + '</span>' +
         '</div>' +
-        '<div class="row-wrap" style="gap:8px;flex-shrink:0;">' +
-          (chartType === 'spot'
-            ? '<label class="switch" style="font-size:12.5px;color:var(--text-secondary);"><input type="checkbox" id="cmp-toggle-lines"' + (cmpState.showLines ? ' checked' : '') + ' /><span>连线</span></label>'
-            : '') +
-          '<div class="segmented" role="group" aria-label="图表样式">' +
-            '<button type="button" class="segmented__btn' + (chartType === 'spot' ? ' is-active' : '') + '" data-cmp-chart="spot">Spot 散点图</button>' +
-            '<button type="button" class="segmented__btn' + (chartType === 'bar' ? ' is-active' : '') + '" data-cmp-chart="bar">Bar 柱状图</button>' +
-          '</div>' +
-          '<button type="button" class="icon-btn" id="cmp-del-btn" aria-label="删除当前对比表" title="删除当前对比表">' + UI.icon('trash', 14) + '</button>' +
-        '</div>' +
       '</div>' +
 
       '<div class="cmp-workspace cmp-workspace--scatter">' +
         '<section class="panel cmp-chart-panel" aria-label="分数时间 Spot 图表">' +
-          '<div class="panel__head" style="padding:12px 16px;">' +
+          '<div class="panel__head cmp-chart-head">' +
             '<div>' +
               '<h2 class="panel__title">' + UI.esc(activeCmp.title || '产品分数 × 时间') + '</h2>' +
               '<p class="panel__desc">' + (chartType === 'bar' ? '分组柱状对比（上：分数 · 下：时间）' : 'Spot 散点分布（上：分数 · 下：时间 · 15 色区分产品）') + '</p>' +
             '</div>' +
-            '<div class="row" style="gap:6px;">' +
-              '<label class="cell-meta" for="cmp-unit-input">分数单位</label>' +
-              '<input id="cmp-unit-input" class="input input--sm spot-unit-input" type="text" value="' + UI.esc(cmpState.scoreUnit) + '" placeholder="分" />' +
+            '<div class="cmp-chart-controls">' +
+              (chartType === 'spot'
+                ? '<label class="switch" style="font-size:12.5px;color:var(--text-secondary);"><input type="checkbox" id="cmp-toggle-lines"' + (cmpState.showLines ? ' checked' : '') + ' /><span>连线</span></label>'
+                : '') +
+              '<div class="segmented" role="group" aria-label="图表样式">' +
+                '<button type="button" class="segmented__btn' + (chartType === 'spot' ? ' is-active' : '') + '" data-cmp-chart="spot">Spot 散点图</button>' +
+                '<button type="button" class="segmented__btn' + (chartType === 'bar' ? ' is-active' : '') + '" data-cmp-chart="bar">Bar 柱状图</button>' +
+              '</div>' +
+              '<div class="row" style="gap:6px;">' +
+                '<label class="cell-meta" for="cmp-unit-input">单位</label>' +
+                '<input id="cmp-unit-input" class="input input--sm spot-unit-input" type="text" value="' + UI.esc(cmpState.scoreUnit) + '" placeholder="分" />' +
+              '</div>' +
+              '<button type="button" class="btn btn--sm" id="cmp-export-png" title="导出 2× 高清 PNG 图片">' + UI.icon('download', 13) + '<span>PNG</span></button>' +
+              '<button type="button" class="btn btn--sm" id="cmp-export-svg" title="导出矢量 SVG 文件">' + UI.icon('download', 13) + '<span>SVG</span></button>' +
+              '<button type="button" class="icon-btn" id="cmp-del-btn" aria-label="删除当前对比表" title="删除当前对比表">' + UI.icon('trash', 14) + '</button>' +
             '</div>' +
           '</div>' +
           '<div class="panel__body" id="cmp-chart-host">' +
@@ -617,18 +844,53 @@
     var parseHint = container.querySelector('#cmp-parse-hint');
 
     function bindChartInteractions() {
-      // Legend click to isolate / un-isolate product
+      // 点击产品图例：直接切换该产品的「显示 / 隐藏」状态
       container.querySelectorAll('[data-legend-idx]').forEach(function (btn) {
         btn.addEventListener('click', function () {
           var idx = Number(btn.getAttribute('data-legend-idx'));
-          cmpState.focusedProdIdx = (cmpState.focusedProdIdx === idx) ? null : idx;
+          var pos = cmpState.hiddenProdIndices.indexOf(idx);
+          if (pos === -1) cmpState.hiddenProdIndices.push(idx);
+          else cmpState.hiddenProdIndices.splice(pos, 1);
           refreshChartOnly(activeCmp);
         });
       });
-      var clearBtn = container.querySelector('#legend-clear-btn');
-      if (clearBtn) {
-        clearBtn.addEventListener('click', function () {
-          cmpState.focusedProdIdx = null;
+      var showAllBtn = container.querySelector('#legend-show-all-btn');
+      var emptyRestoreBtn = container.querySelector('#legend-empty-restore');
+      [showAllBtn, emptyRestoreBtn].forEach(function (btn) {
+        if (!btn) return;
+        btn.addEventListener('click', function () {
+          cmpState.hiddenProdIndices = [];
+          refreshChartOnly(activeCmp);
+        });
+      });
+      var invertBtn = container.querySelector('#legend-invert-btn');
+      if (invertBtn) {
+        invertBtn.addEventListener('click', function () {
+          var mxCur = Engine.parseComparisonMatrix(activeCmp.markdown);
+          if (!mxCur) return;
+          var nextHidden = [];
+          for (var i = 0; i < mxCur.products.length; i++) {
+            if (!isProdHidden(i)) nextHidden.push(i);
+          }
+          cmpState.hiddenProdIndices = nextHidden;
+          refreshChartOnly(activeCmp);
+        });
+      }
+      var hideAllBtn = container.querySelector('#legend-hide-all-btn');
+      if (hideAllBtn) {
+        hideAllBtn.addEventListener('click', function () {
+          var mxCur = Engine.parseComparisonMatrix(activeCmp.markdown);
+          if (!mxCur) return;
+          var nextHidden = [];
+          for (var i = 0; i < mxCur.products.length; i++) nextHidden.push(i);
+          cmpState.hiddenProdIndices = nextHidden;
+          refreshChartOnly(activeCmp);
+        });
+      }
+      var ghostToggle = container.querySelector('#legend-ghost-toggle');
+      if (ghostToggle) {
+        ghostToggle.addEventListener('change', function () {
+          cmpState.ghostHidden = ghostToggle.checked;
           refreshChartOnly(activeCmp);
         });
       }
@@ -687,7 +949,7 @@
     container.querySelectorAll('[data-cmp-pick]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         cmpState.activeId = btn.getAttribute('data-cmp-pick');
-        cmpState.focusedProdIdx = null;
+        cmpState.hiddenProdIndices = [];
         renderCompare(container);
       });
     });
@@ -744,14 +1006,14 @@
     /* Load 15-product demo */
     function load15ProductsDemo() {
       var md15 = build15ProductSample();
-      cmpState.focusedProdIdx = null;
+      cmpState.hiddenProdIndices = [];
       cmpState.scoreUnit = '分';
       activeCmp = Store.updateComparison(activeCmp.id, {
         title: '15 个产品 × 6 个月分数对比',
         markdown: md15,
         metricMeta: Object.assign({}, activeCmp.metricMeta || {}, { _unit: '分' })
       });
-      UI.toast('已载入 15 种颜色产品示例（点击图例可单独高亮）', 'success');
+      UI.toast('已载入 15 种颜色产品示例（点击图例可直接显示/隐藏产品）', 'success');
       renderCompare(container);
     }
     var load15Btn = container.querySelector('#cmp-load-15');
@@ -860,7 +1122,7 @@
         return;
       }
       cmpState.activeId = created.id;
-      cmpState.focusedProdIdx = null;
+      cmpState.hiddenProdIndices = [];
       cmpState.scoreUnit = '分';
       UI.toast('已创建「' + created.title + '」（' + Store.getComparisons().length + '/' + maxCmps + '）', 'success');
       if (global.DeskApp && global.DeskApp.rerender) global.DeskApp.rerender();
@@ -879,12 +1141,51 @@
           Store.deleteComparison(target.id);
           if (cmpState.activeId === target.id) {
             cmpState.activeId = null;
-            cmpState.focusedProdIdx = null;
+            cmpState.hiddenProdIndices = [];
           }
           UI.toast('已删除对比表（剩余 ' + Store.getComparisons().length + '/' + maxCmps + '）', 'success');
           if (global.DeskApp && global.DeskApp.rerender) global.DeskApp.rerender();
           else renderCompare(container);
         }
+      });
+    }
+
+    var impExcelBtn = container.querySelector('#cmp-import-excel');
+    if (impExcelBtn) {
+      impExcelBtn.addEventListener('click', function () {
+        openMatrixImportModal(function (parsed) {
+          cmpState.hiddenProdIndices = [];
+          activeCmp = Store.updateComparison(activeCmp.id, { markdown: parsed.markdown });
+          UI.toast('已导入 ' + parsed.products.length + ' 个产品 × ' + parsed.metrics.length + ' 个时间点', 'success');
+          renderCompare(container);
+        });
+      });
+    }
+
+    var expPngBtn = container.querySelector('#cmp-export-png');
+    if (expPngBtn) {
+      expPngBtn.addEventListener('click', function () {
+        var mxNow = Engine.parseComparisonMatrix(activeCmp.markdown);
+        if (!mxNow) { UI.toast('当前没有可导出的图表', 'error'); return; }
+        var unitNow = cmpState.scoreUnit !== '' ? cmpState.scoreUnit : (computeGlobalBounds(mxNow).detectedUnit || '');
+        var svgText = buildExportableSvg(mxNow, activeCmp, chartType, unitNow, UI);
+        if (!svgText) { UI.toast('未找到图表画布', 'error'); return; }
+        var safeName = String(activeCmp.title || 'compare').replace(/[\\/:*?"<>|]/g, '_');
+        exportChartPng(svgText, safeName + '.png', UI);
+      });
+    }
+
+    var expSvgBtn = container.querySelector('#cmp-export-svg');
+    if (expSvgBtn) {
+      expSvgBtn.addEventListener('click', function () {
+        var mxNow = Engine.parseComparisonMatrix(activeCmp.markdown);
+        if (!mxNow) { UI.toast('当前没有可导出的图表', 'error'); return; }
+        var unitNow = cmpState.scoreUnit !== '' ? cmpState.scoreUnit : (computeGlobalBounds(mxNow).detectedUnit || '');
+        var svgText = buildExportableSvg(mxNow, activeCmp, chartType, unitNow, UI);
+        if (!svgText) { UI.toast('未找到图表画布', 'error'); return; }
+        var safeName = String(activeCmp.title || 'compare').replace(/[\\/:*?"<>|]/g, '_');
+        UI.downloadFile(safeName + '.svg', svgText, 'image/svg+xml;charset=utf-8');
+        UI.toast('已导出矢量 SVG 文件', 'success');
       });
     }
 
@@ -923,6 +1224,6 @@
   global.DeskViews.compare = renderCompare;
   global.DeskViews.selectComparison = function (id) {
     cmpState.activeId = id || null;
-    cmpState.focusedProdIdx = null;
+    cmpState.hiddenProdIndices = [];
   };
 })(window);

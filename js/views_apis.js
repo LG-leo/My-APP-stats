@@ -7,12 +7,14 @@
 (function (global) {
   'use strict';
 
+  /** 将同步策略代码转换为中文展示文案 */
   function syncModeLabel(mode) {
     if (mode === 'replace') return '替换该接口数据';
     if (mode === 'append') return '追加写入';
     return '增量去重更新';
   }
 
+  /** 渲染 API 接口管理列表、快速测试预设与最近同步日志 */
   function renderApis(container) {
     var Store = global.DeskStore;
     var UI = global.DeskUI;
@@ -42,6 +44,9 @@
                   '<span>' + UI.esc(groupMeta) + '</span>' +
                   '<span class="meta-sep" aria-hidden="true">·</span>' +
                   '<span>' + UI.esc(syncModeLabel(c.syncMode)) + '</span>' +
+                  '<span class="meta-sep" aria-hidden="true">·</span>' +
+                  '<span>' + (c.useProxy !== false ? '代理去跨域' : '直连') + '</span>' +
+                  (c.refreshMinutes > 0 ? '<span class="meta-sep" aria-hidden="true">·</span><span class="state-text state-text--green">每 ' + c.refreshMinutes + ' 分钟自动刷新</span>' : '') +
                   '<span class="meta-sep" aria-hidden="true">·</span>' +
                   '<span>上次 ' + UI.esc(UI.formatTimeShort(c.lastSyncAt)) + '</span>' +
                   (c.lastCount ? '<span class="meta-sep" aria-hidden="true">·</span><span>' + c.lastCount + ' 条</span>' : '') +
@@ -211,7 +216,8 @@
     });
   }
 
-  /* ---------------- Interactive Connector & Field Mapper Modal ---------------- */
+  /* ---------------- 交互式接口配置与 JSON 字段映射弹窗 ---------------- */
+  /** 打开新增/编辑外部 API 对接口弹窗，支持代理去跨域开关、定时刷新与 JSON 粘贴兜底 */
   function openConnectorModal(connectorId, opts) {
     var Store = global.DeskStore;
     var UI = global.DeskUI;
@@ -240,6 +246,8 @@
               defaultGroupId: st.groups[0] ? st.groups[0].id : '',
               defaultUnit: st.settings.defaultUnit || '',
               autoCreateGroups: true,
+              useProxy: true,
+              refreshMinutes: 0,
               syncMode: 'upsert',
               mapping: {
                 externalId: 'id',
@@ -318,6 +326,23 @@
             '<label class="field__label" for="api-req-body">POST 请求体 (JSON)</label>' +
             '<textarea id="api-req-body" class="textarea mono" rows="2" placeholder=\'{"page":1}\'>' + UI.esc(base.body || '') + '</textarea>' +
           '</div>' +
+          '<div class="row-between" style="flex-wrap:wrap;gap:10px;padding:6px 0;">' +
+            '<label class="switch">' +
+              '<input id="api-use-proxy" type="checkbox"' + (base.useProxy !== false ? ' checked' : '') + ' />' +
+              '<span>通过本地代理请求（自动绕过浏览器 CORS 跨域限制）</span>' +
+            '</label>' +
+            '<div class="row" style="gap:6px;">' +
+              '<label class="field__label" for="api-refresh-min" style="white-space:nowrap;">定时自动刷新</label>' +
+              '<select id="api-refresh-min" class="select select--sm" style="width:auto;">' +
+                '<option value="0"' + (!(base.refreshMinutes > 0) ? ' selected' : '') + '>关闭</option>' +
+                '<option value="5"' + (Number(base.refreshMinutes) === 5 ? ' selected' : '') + '>每 5 分钟</option>' +
+                '<option value="15"' + (Number(base.refreshMinutes) === 15 ? ' selected' : '') + '>每 15 分钟</option>' +
+                '<option value="30"' + (Number(base.refreshMinutes) === 30 ? ' selected' : '') + '>每 30 分钟</option>' +
+                '<option value="60"' + (Number(base.refreshMinutes) === 60 ? ' selected' : '') + '>每 1 小时</option>' +
+              '</select>' +
+            '</div>' +
+          '</div>' +
+          '<div class="field__hint">安全提示：敏感私钥请勿填入公共设备上的浏览器请求头；代理模式仅访问公网 HTTP/HTTPS 接口并自动拦截内网地址。</div>' +
           '<div id="api-fetch-status"></div>' +
         '</div>' +
 
@@ -453,6 +478,8 @@
         defaultGroupId: sheet.querySelector('#api-default-grp').value,
         defaultUnit: sheet.querySelector('#api-default-unit').value.trim(),
         autoCreateGroups: sheet.querySelector('#api-auto-grp').checked,
+        useProxy: sheet.querySelector('#api-use-proxy').checked,
+        refreshMinutes: Number(sheet.querySelector('#api-refresh-min').value) || 0,
         syncMode: sheet.querySelector('#api-sync-mode').value,
         mapping: mapping
       };

@@ -197,6 +197,53 @@ html.dark[data-glass="frosted"] {
   --bg-panel-subtle: rgba(20, 25, 38, 0.68);
 }
 
+/* Wallpaper Theme Presets (user-selectable in Settings) */
+html[data-wallpaper="sunset"] {
+  --wallpaper-color: #F6EAE6;
+  --wallpaper-image: url('../src/assets/images/glass_wallpaper_sunset_1797995783191.jpg');
+  --wallpaper-fallback:
+    radial-gradient(at 15% 22%, rgba(253, 186, 116, 0.55) 0px, transparent 52%),
+    radial-gradient(at 80% 20%, rgba(244, 114, 182, 0.42) 0px, transparent 50%),
+    radial-gradient(at 52% 80%, rgba(196, 181, 253, 0.45) 0px, transparent 54%);
+  --accent: #E11D64;
+  --accent-hover: #BE1250;
+  --accent-soft: rgba(225, 29, 100, 0.14);
+  --accent-ink: #A8134A;
+  --bg-active: rgba(225, 29, 100, 0.14);
+}
+html.dark[data-wallpaper="sunset"] {
+  --wallpaper-color: #16101B;
+  --wallpaper-image: url('../src/assets/images/glass_wallpaper_sunset_1797995783191.jpg');
+  --accent: #FB7185;
+  --accent-hover: #FDA4AF;
+  --accent-soft: rgba(251, 113, 133, 0.22);
+  --accent-ink: #FECDD3;
+  --bg-active: rgba(251, 113, 133, 0.24);
+}
+
+html[data-wallpaper="mint"] {
+  --wallpaper-color: #E6F4F1;
+  --wallpaper-image: url('../src/assets/images/glass_wallpaper_mint_1797995783251.jpg');
+  --wallpaper-fallback:
+    radial-gradient(at 18% 24%, rgba(94, 234, 212, 0.48) 0px, transparent 52%),
+    radial-gradient(at 82% 18%, rgba(103, 232, 249, 0.42) 0px, transparent 50%),
+    radial-gradient(at 52% 80%, rgba(134, 239, 172, 0.40) 0px, transparent 54%);
+  --accent: #0D9488;
+  --accent-hover: #0F766E;
+  --accent-soft: rgba(13, 148, 136, 0.14);
+  --accent-ink: #0B6B63;
+  --bg-active: rgba(13, 148, 136, 0.15);
+}
+html.dark[data-wallpaper="mint"] {
+  --wallpaper-color: #09171A;
+  --wallpaper-image: url('../src/assets/images/glass_wallpaper_mint_1797995783251.jpg');
+  --accent: #2DD4BF;
+  --accent-hover: #5EEAD4;
+  --accent-soft: rgba(45, 212, 191, 0.22);
+  --accent-ink: #99F6E4;
+  --bg-active: rgba(45, 212, 191, 0.24);
+}
+
 /* Compact Density Mode */
 html[data-density="compact"] {
   --row-h: 36px;
