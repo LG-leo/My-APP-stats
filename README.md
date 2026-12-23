@@ -11,7 +11,8 @@
 
 | 平台 | 安装包 | 直接下载 |
 | --- | --- | --- |
-| macOS (.dmg) | 构建排队中 / 暂未生成 | [查看 Actions](https://github.com/LG-leo/My-APP-stats/actions) |
+| macOS (.dmg) | `DeskGrid-1.0.0-arm64.dmg` | [点击下载](https://github.com/LG-leo/My-APP-stats/releases/download/latest/DeskGrid-1.0.0-arm64.dmg) |
+| macOS (.zip) | `DeskGrid-1.0.0-arm64.zip` | [点击下载](https://github.com/LG-leo/My-APP-stats/releases/download/latest/DeskGrid-1.0.0-arm64.zip) |
 | Windows 便携版 (.exe) | `DeskGrid-Portable-1.0.0-x64.exe` | [点击下载](https://github.com/LG-leo/My-APP-stats/releases/download/latest/DeskGrid-Portable-1.0.0-x64.exe) |
 | Windows 安装版 (.exe) | `DeskGrid-Setup-1.0.0-x64.exe` | [点击下载](https://github.com/LG-leo/My-APP-stats/releases/download/latest/DeskGrid-Setup-1.0.0-x64.exe) |
 
